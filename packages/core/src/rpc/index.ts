@@ -36,6 +36,7 @@ import {
   BlockNotFoundError,
   eth_getBlockByNumber,
   standardizeBlock,
+  TransactionReceiptNotFoundError,
 } from "./actions.js";
 import { makeHttpTransport } from "./http.js";
 import {
@@ -83,7 +84,7 @@ export const sanitizeLogTopics = <
 export type RequestContext = {
   /** Annotations for the logs of the request, such as `{ action: "fetch_block_data" }`. */
   logAnnotations?: Record<string, unknown>;
-  /** Retry when the block in a block request is `null`. */
+  /** Retry when the block or receipt in a request is `null`. */
   retryNullBlockRequest?: boolean;
 };
 
@@ -524,13 +525,27 @@ export const createRpc = ({
                 if (
                   response === null &&
                   (body.method === "eth_getBlockByNumber" ||
-                    body.method === "eth_getBlockByHash") &&
+                    body.method === "eth_getBlockByHash" ||
+                    body.method === "eth_getBlockReceipts") &&
                   context?.retryNullBlockRequest === true
                 ) {
                   // Note: Failing with this error will cause the request to be retried.
                   return Effect.fail(
                     new BlockNotFoundError({
                       blockNumber: body.params[0],
+                    }),
+                  );
+                }
+
+                if (
+                  response === null &&
+                  body.method === "eth_getTransactionReceipt" &&
+                  context?.retryNullBlockRequest === true
+                ) {
+                  // Note: Failing with this error will cause the request to be retried.
+                  return Effect.fail(
+                    new TransactionReceiptNotFoundError({
+                      hash: body.params[0],
                     }),
                   );
                 }
