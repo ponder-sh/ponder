@@ -12,6 +12,7 @@
       "!**/cache",
       "!**/out",
       "!**/.ponder",
+      "!simulation-test/.apps",
       "!**/docs/",
       "!**/bun.lock",
       "!**/*.sol",
