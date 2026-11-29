@@ -240,3 +240,41 @@ export default createConfig({
   },
 });
 ```
+
+### Check a known historical log
+
+If historical sync stalls, try a single-block log query. On BNB Smart Chain, a known reference event is the [WBNB transfer at log index 212 in block 134342292](https://bscscan.com/tx/0x6103bcecf2a96014f8acc668a82820951a5c7239c538aaadf26acdbb60ca5511#eventlog). You can run this example even if your app does not index WBNB.
+
+```js [check-logs.mjs]
+import { createPublicClient, http } from "viem";
+import { bsc } from "viem/chains";
+
+const url = process.env.PONDER_RPC_URL_56;
+if (!url) throw new Error("Set PONDER_RPC_URL_56 to the endpoint you want to test");
+const client = createPublicClient({ chain: bsc, transport: http(url) });
+if ((await client.getChainId()) !== bsc.id) throw new Error("Expected BNB Smart Chain");
+
+const block = 134342292n;
+let logs;
+try {
+  logs = await client.getLogs({
+    address: "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+    fromBlock: block,
+    toBlock: block,
+  });
+} catch (error) {
+  console.error("eth_getLogs request failed.", error.shortMessage ?? error.message);
+  process.exit(1);
+}
+
+const event = logs.find((log) => log.logIndex === 212);
+if (event) {
+  console.log("Log found in transaction:", event.transactionHash);
+} else {
+  console.log("Request succeeded; no matching log found. Recheck the block, address, and log index.");
+}
+```
+
+Run `node --env-file=.env.local check-logs.mjs`. If the hash matches the reference transaction, widen the range around that block to test your intended limit. If the RPC request fails, inspect the error and check the provider's method and history limits. If the request succeeds but the event is missing or the hash differs, verify the block number, contract address, and log index against the reference transaction receipt before drawing conclusions about the endpoint's history.
+
+Repeat the test with a known event from your own contract, preferably near your configured `startBlock`. To compare endpoints for chain 56, the [Chain.Love BSC API directory](https://bsc.chain.love/toolbox/apis) lists providers and plans.
