@@ -8,6 +8,7 @@ import {
   integer,
   isPgEnum,
   isPgSequence,
+  PgArray,
   PgColumn,
   PgDialect,
   type PgEnum,
@@ -21,7 +22,9 @@ import {
   pgTable,
   varchar,
 } from "drizzle-orm/pg-core";
+import { PgHex } from "../hex.js";
 import { getReorgSequenceName, getReorgTableName } from "../onchain.js";
+import { PgText } from "../text.js";
 
 type Dialect = "postgresql";
 type CasingType = "snake_case" | "camelCase";
@@ -459,6 +462,9 @@ class PgCreateTableConvertor extends Convertor {
           : "";
 
       const type = parseType(schemaPrefix, column.type);
+      const collationStatement = column.collation
+        ? ` COLLATE "${column.collation}"`
+        : "";
       // const generated = column.generated;
 
       // const generatedStatement = generated
@@ -497,7 +503,7 @@ class PgCreateTableConvertor extends Convertor {
       //     })`
       //   : "";
 
-      statement += `\t"${column.name}" ${type}${primaryKeyStatement}${defaultStatement}${notNullStatement}`;
+      statement += `\t"${column.name}" ${type}${collationStatement}${primaryKeyStatement}${defaultStatement}${notNullStatement}`;
       statement += i === columns.length - 1 ? "" : ",\n";
     }
 
@@ -841,6 +847,12 @@ const sqlToStr = (sql: SQL, casing: CasingType | undefined) => {
   }).sql;
 };
 
+const getColumnCollation = (column: PgColumn): string | undefined => {
+  if (is(column, PgArray)) return getColumnCollation(column.baseColumn);
+  if (is(column, PgHex) || is(column, PgText)) return column.collation;
+  return undefined;
+};
+
 function isPgArrayType(sqlType: string) {
   return sqlType.match(/.*\[\d*\].*|.*\[\].*/g) !== null;
 }
@@ -920,6 +932,7 @@ const generatePgSnapshot = (
         name,
         type: column.getSQLType(),
         typeSchema: typeSchema,
+        collation: getColumnCollation(column),
         primaryKey,
         notNull,
       };
