@@ -19,7 +19,6 @@ import {
   PgTable,
   type PgTableExtraConfig,
   type PgTableWithColumns,
-  type PgTextConfig,
   type TableConfig,
   ViewBuilder,
 } from "drizzle-orm/pg-core";
@@ -30,14 +29,23 @@ import {
 import type { PonderTypeError } from "@/types/utils.js";
 import { PgBigintBuilder, type PgBigintBuilderInitial } from "./bigint.js";
 import { PgBytesBuilder, type PgBytesBuilderInitial } from "./bytes.js";
-import { PgHexBuilder, type PgHexBuilderInitial } from "./hex.js";
+import {
+  type PgCollation,
+  PgHexBuilder,
+  type PgHexBuilderInitial,
+  type PgHexConfig,
+} from "./hex.js";
 import {
   PgJsonBuilder,
   type PgJsonBuilderInitial,
   PgJsonbBuilder,
   type PgJsonbBuilderInitial,
 } from "./json.js";
-import { PgTextBuilder, type PgTextBuilderInitial } from "./text.js";
+import {
+  PgTextBuilder,
+  type PgTextBuilderInitial,
+  type PgTextConfig,
+} from "./text.js";
 
 // 16 digits for chain ID.
 export const MAX_DATABASE_OBJECT_NAME_LENGTH = 45;
@@ -147,13 +155,19 @@ function getColumnNameAndConfig<
   };
 }
 
-// @ts-expect-error
-export function hex(): PgHexBuilderInitial<"">;
-export function hex<name extends string>(
+export function hex<collation extends PgCollation | undefined = undefined>(
+  config?: PgHexConfig<collation>,
+): PgHexBuilderInitial<"", collation>;
+export function hex<
+  name extends string,
+  collation extends PgCollation | undefined = undefined,
+>(
   columnName: name,
-): PgHexBuilderInitial<name>;
-export function hex(columnName?: string) {
-  return new PgHexBuilder(columnName ?? "");
+  config?: PgHexConfig<collation>,
+): PgHexBuilderInitial<name, collation>;
+export function hex(a?: string | PgHexConfig, b: PgHexConfig = {}): any {
+  const { name, config } = getColumnNameAndConfig<PgHexConfig>(a, b);
+  return new PgHexBuilder(name, config);
 }
 
 // @ts-expect-error
@@ -191,17 +205,22 @@ export function bytes(columnName?: string) {
 }
 
 export function text(): PgTextBuilderInitial<"", [string, ...string[]]>;
-export function text<U extends string, T extends Readonly<[U, ...U[]]>>(
-  config?: PgTextConfig<T | Writable<T>>,
-): PgTextBuilderInitial<"", Writable<T>>;
+export function text<
+  U extends string,
+  T extends Readonly<[U, ...U[]]>,
+  TCollation extends PgCollation | undefined = undefined,
+>(
+  config?: PgTextConfig<T | Writable<T>, TCollation>,
+): PgTextBuilderInitial<"", Writable<T>, TCollation>;
 export function text<
   TName extends string,
   U extends string,
   T extends Readonly<[U, ...U[]]>,
+  TCollation extends PgCollation | undefined = undefined,
 >(
   name: TName,
-  config?: PgTextConfig<T | Writable<T>>,
-): PgTextBuilderInitial<TName, Writable<T>>;
+  config?: PgTextConfig<T | Writable<T>, TCollation>,
+): PgTextBuilderInitial<TName, Writable<T>, TCollation>;
 export function text(a?: string | PgTextConfig, b: PgTextConfig = {}): any {
   const { name, config } = getColumnNameAndConfig<PgTextConfig>(a, b);
   return new PgTextBuilder(name, config as any);
@@ -249,7 +268,7 @@ export type BuildExtraConfigColumns<
 
 export type PgColumnsBuilders = Omit<
   _PgColumnsBuilders,
-  "bigint" | "serial" | "smallserial" | "bigserial" | "json" | "jsonb"
+  "bigint" | "serial" | "smallserial" | "bigserial" | "json" | "jsonb" | "text"
 > & {
   /**
    * Create an 8 byte number column.
@@ -294,6 +313,7 @@ export type PgColumnsBuilders = Omit<
    * }));
    */
   bytes: typeof bytes;
+  text: typeof text;
   json: typeof json;
   jsonb: typeof jsonb;
 };

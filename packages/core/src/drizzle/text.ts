@@ -8,14 +8,26 @@ import {
 } from "drizzle-orm";
 import {
   type AnyPgTable,
+  type PgTextConfig as DrizzlePgTextConfig,
   PgColumn,
   PgColumnBuilder,
-  type PgTextConfig,
 } from "drizzle-orm/pg-core";
+import type { PgCollation } from "./hex.js";
+
+export interface PgTextConfig<
+  TEnum extends readonly string[] | string[] | undefined =
+    | readonly string[]
+    | string[]
+    | undefined,
+  TCollation extends PgCollation | undefined = PgCollation | undefined,
+> extends DrizzlePgTextConfig<TEnum> {
+  collation?: TCollation;
+}
 
 export type PgTextBuilderInitial<
   TName extends string,
   TEnum extends [string, ...string[]],
+  TCollation extends PgCollation | undefined = undefined,
 > = PgTextBuilder<{
   name: TName;
   dataType: "string";
@@ -23,16 +35,27 @@ export type PgTextBuilderInitial<
   data: TEnum[number];
   enumValues: TEnum;
   driverParam: string;
+  collation: TCollation;
 }>;
 
 export class PgTextBuilder<
-  T extends ColumnBuilderBaseConfig<"string", "PgText">,
-> extends PgColumnBuilder<T, { enumValues: T["enumValues"] }> {
+  T extends ColumnBuilderBaseConfig<"string", "PgText"> & {
+    collation?: PgCollation | undefined;
+  },
+> extends PgColumnBuilder<
+  T,
+  { enumValues: T["enumValues"]; collation: T["collation"] },
+  { collation: T["collation"] }
+> {
   static override readonly [entityKind]: string = "PgTextBuilder";
 
-  constructor(name: T["name"], config: PgTextConfig<T["enumValues"]>) {
+  constructor(
+    name: T["name"],
+    config: PgTextConfig<T["enumValues"], T["collation"]>,
+  ) {
     super(name, "string", "PgText");
     this.config.enumValues = config.enum;
+    this.config.collation = config.collation;
   }
 
   /** @internal */
@@ -48,11 +71,19 @@ export class PgTextBuilder<
 }
 
 export class PgText<
-  T extends ColumnBaseConfig<"string", "PgText">,
-> extends PgColumn<T, { enumValues: T["enumValues"] }> {
+  T extends ColumnBaseConfig<"string", "PgText"> & {
+    collation?: PgCollation | undefined;
+  },
+> extends PgColumn<
+  T,
+  { enumValues: T["enumValues"]; collation: T["collation"] },
+  { collation: T["collation"] }
+> {
   static override readonly [entityKind]: string = "PgText";
 
   override readonly enumValues = this.config.enumValues;
+
+  readonly collation: T["collation"] = this.config.collation;
 
   getSQLType(): string {
     return "text";

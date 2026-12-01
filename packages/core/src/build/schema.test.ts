@@ -7,7 +7,7 @@ import {
   primaryKey,
   serial,
 } from "drizzle-orm/pg-core";
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 import {
   bigint,
   hex,
@@ -149,6 +149,54 @@ test("buildSchema() success with default", () => {
   };
 
   buildSchema({ schema, preBuild: { ordering: "multichain" } });
+});
+
+test("buildSchema() success with collation", () => {
+  const schema = {
+    account: onchainTable("account", (p) => ({
+      address: p.hex({ collation: "C" }).primaryKey(),
+      owners: p.hex({ collation: "C" }).array().notNull(),
+      kind: p.text({ enum: ["eoa", "contract"], collation: "C" }),
+      referrer: p.hex(),
+    })),
+  };
+
+  type columns = (typeof schema.account)["_"]["columns"];
+  expectTypeOf<columns["address"]["_"]["collation"]>().toEqualTypeOf<"C">();
+  expectTypeOf<columns["kind"]["_"]["collation"]>().toEqualTypeOf<"C">();
+  expectTypeOf<columns["kind"]["_"]["data"]>().toEqualTypeOf<
+    "eoa" | "contract"
+  >();
+  expectTypeOf<
+    columns["referrer"]["_"]["collation"]
+  >().toEqualTypeOf<undefined>();
+
+  const { statements } = buildSchema({
+    schema,
+    preBuild: { ordering: "multichain" },
+  });
+
+  expect(statements.tables.sql).toMatchInlineSnapshot(`
+    [
+      "CREATE TABLE "account" (
+    	"address" text COLLATE "C" PRIMARY KEY NOT NULL,
+    	"owners" text[] COLLATE "C" NOT NULL,
+    	"kind" text COLLATE "C",
+    	"referrer" text
+    );
+    ",
+      "CREATE TABLE "_reorg__account" (
+    	"address" text COLLATE "C" NOT NULL,
+    	"owners" text[] COLLATE "C" NOT NULL,
+    	"kind" text COLLATE "C",
+    	"referrer" text,
+    	"operation_id" integer PRIMARY KEY DEFAULT nextval('"public"."operation_id"') NOT NULL,
+    	"operation" integer NOT NULL,
+    	"checkpoint" varchar(75) NOT NULL
+    );
+    ",
+    ]
+  `);
 });
 
 test("buildSchema() error with default sql", () => {
