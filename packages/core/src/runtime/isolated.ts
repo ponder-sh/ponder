@@ -6,6 +6,8 @@ import {
   dropLiveQueryTriggers,
   dropTriggers,
   finalizeIsolated,
+  parkLiveQueryTempTable,
+  prepareLiveQueryTempTable,
   revertIsolated,
 } from "@/database/actions.js";
 import { type Database, getPonderCheckpointTable } from "@/database/index.js";
@@ -556,23 +558,7 @@ export async function runIsolated({
 
         await database.userQB.transaction(
           async (tx) => {
-            if (database.userQB.$dialect === "postgres") {
-              await tx.wrap(
-                (tx) =>
-                  tx.execute(
-                    `CREATE TEMP TABLE ${getLiveQueryTempTableName()} (table_name TEXT PRIMARY KEY) ON COMMIT DROP`,
-                  ),
-                context,
-              );
-            } else {
-              await tx.wrap(
-                (tx) =>
-                  tx.execute(
-                    `CREATE TEMP TABLE IF NOT EXISTS ${getLiveQueryTempTableName()} (table_name TEXT PRIMARY KEY)`,
-                  ),
-                context,
-              );
-            }
+            await prepareLiveQueryTempTable(tx, context);
 
             // Events must be run block-by-block, so that `database.commitBlock` can accurately
             // update the temporary `checkpoint` value set in the trigger.
@@ -662,6 +648,10 @@ export async function runIsolated({
                     tx.execute(`TRUNCATE TABLE ${getLiveQueryTempTableName()}`),
                   context,
                 );
+              }
+
+              if (database.userQB.$dialect === "postgres") {
+                await parkLiveQueryTempTable(tx, context);
               }
             } catch (error) {
               indexingCache.invalidate();

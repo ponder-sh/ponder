@@ -14,6 +14,7 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { getPrimaryKeyColumns } from "@/drizzle/index.js";
 import { getColumnCasing, getReorgTable } from "@/drizzle/kit/index.js";
 import {
+  getIdleLiveQueryTempTableName,
   getLiveQueryChannelName,
   getLiveQueryNotifyProcedureName,
   getLiveQueryNotifyProcedureSql,
@@ -255,6 +256,62 @@ $$;`,
       );
     },
     undefined,
+    context,
+  );
+};
+
+/**
+ * Creates the temp table that collects the tables changed in a realtime block, so
+ * the notify trigger can send them to live queries.
+ *
+ * On Postgres, one temp table is reused per connection. Creating and dropping it on
+ * every block (`ON COMMIT DROP`) leaks Postgres backend memory, because the planner
+ * caches a negative statistics entry for each new table OID. The table is created
+ * with `ON COMMIT DELETE ROWS` instead, and `parkLiveQueryTempTable` renames it to
+ * `live_query_tables_idle` after the block's checkpoint update. The next block
+ * renames it back. While it is parked, the notify procedure doesn't see a temp table
+ * named `live_query_tables`, so checkpoint updates outside of block transactions
+ * don't send notifications, same as before.
+ */
+export const prepareLiveQueryTempTable = async (
+  tx: QB,
+  context?: { logger?: Logger },
+) => {
+  if (tx.$dialect === "postgres") {
+    await tx.wrap(
+      (tx) =>
+        tx.execute(
+          `ALTER TABLE IF EXISTS pg_temp.${getIdleLiveQueryTempTableName()} RENAME TO ${getLiveQueryTempTableName()}`,
+        ),
+      context,
+    );
+    await tx.wrap(
+      (tx) =>
+        tx.execute(
+          `CREATE TEMP TABLE IF NOT EXISTS ${getLiveQueryTempTableName()} (table_name TEXT PRIMARY KEY) ON COMMIT DELETE ROWS`,
+        ),
+      context,
+    );
+  } else {
+    await tx.wrap(
+      (tx) =>
+        tx.execute(
+          `CREATE TEMP TABLE IF NOT EXISTS ${getLiveQueryTempTableName()} (table_name TEXT PRIMARY KEY)`,
+        ),
+      context,
+    );
+  }
+};
+
+export const parkLiveQueryTempTable = async (
+  tx: QB,
+  context?: { logger?: Logger },
+) => {
+  await tx.wrap(
+    (tx) =>
+      tx.execute(
+        `ALTER TABLE pg_temp.${getLiveQueryTempTableName()} RENAME TO ${getIdleLiveQueryTempTableName()}`,
+      ),
     context,
   );
 };

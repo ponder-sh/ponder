@@ -70,6 +70,14 @@ export const getLiveQueryNotifyProcedureName = () => {
 export const getLiveQueryTempTableName = () => {
   return "live_query_tables";
 };
+/**
+ * Name the `live_query_tables` temp table is renamed to after the block transaction
+ * has sent its live query notification. The notify procedure only sends a
+ * notification when a temp table named `live_query_tables` exists in the session.
+ */
+export const getIdleLiveQueryTempTableName = () => {
+  return "live_query_tables_idle";
+};
 export const getLiveQueryNotifyProcedureSql = ({
   schema,
   channel,

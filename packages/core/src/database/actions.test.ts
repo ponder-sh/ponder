@@ -1,8 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
+import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { index } from "drizzle-orm/pg-core";
-import { zeroAddress } from "viem";
+import { type Hex, zeroAddress } from "viem";
 import { beforeEach, expect, test } from "vitest";
 import {
+  context,
   setupCleanup,
   setupCommon,
   setupDatabaseServices,
@@ -16,7 +18,10 @@ import {
   onchainTable,
   primaryKey,
 } from "@/drizzle/onchain.js";
-import type { RetryableError } from "@/internal/errors.js";
+import {
+  NonRetryableUserError,
+  type RetryableError,
+} from "@/internal/errors.js";
 import type { IndexingErrorHandler } from "@/internal/types.js";
 import {
   type Checkpoint,
@@ -32,9 +37,12 @@ import {
   createViews,
   dropTriggers,
   finalizeMultichain,
+  parkLiveQueryTempTable,
+  prepareLiveQueryTempTable,
   revertMultichain,
 } from "./actions.js";
 import { type Database, getPonderCheckpointTable } from "./index.js";
+import { createQB } from "./queryBuilder.js";
 
 beforeEach(setupCommon);
 beforeEach(setupIsolatedDatabase);
@@ -616,3 +624,127 @@ async function getUserIndexNames(
   );
   return rows.map((r) => r.name);
 }
+
+test("realtime block transactions reuse one live query temp table per Postgres connection", async (t) => {
+  const { database } = await setupDatabaseServices({
+    schemaBuild: { schema: { account } },
+  });
+
+  if (database.driver.dialect !== "postgres") {
+    t.skip();
+    return;
+  }
+
+  await database.userQB.wrap((db) =>
+    db.insert(getPonderCheckpointTable()).values({
+      chainName: "mainnet",
+      chainId: 1,
+      safeCheckpoint: createCheckpoint({ chainId: 1n, blockNumber: 0n }),
+      finalizedCheckpoint: createCheckpoint({ chainId: 1n, blockNumber: 0n }),
+      latestCheckpoint: createCheckpoint({ chainId: 1n, blockNumber: 0n }),
+    }),
+  );
+
+  await createLiveQueryTriggers(database.userQB, {
+    tables: [account],
+    namespaceBuild: { schema: "public", viewsSchema: undefined },
+  });
+
+  const channel = getLiveQueryChannelName("public");
+  const notifications: string[] = [];
+  const listener = await database.driver.admin.connect();
+  listener.on("notification", (notification) => {
+    if (notification.payload !== undefined) {
+      notifications.push(notification.payload);
+    }
+  });
+  await listener.query(`LISTEN "${channel}"`);
+
+  // Use one connection for every block, like the user pool does in realtime.
+  const client = await database.driver.user.connect();
+  const qb = createQB(drizzleNodePg(client, { casing: "snake_case" }), {
+    common: context.common,
+  });
+
+  // Same statements as the realtime block transaction in the runtimes.
+  const blockTransaction = async ({
+    address,
+    commit = true,
+  }: {
+    address?: Hex;
+    commit?: boolean;
+  }) => {
+    await qb.transaction(async (tx) => {
+      await prepareLiveQueryTempTable(tx);
+
+      if (address !== undefined) {
+        await tx.wrap((tx) =>
+          tx.insert(account).values({ address, balance: 1n }),
+        );
+      }
+
+      await tx.wrap((tx) =>
+        tx
+          .update(getPonderCheckpointTable())
+          .set({
+            latestCheckpoint: createCheckpoint({
+              chainId: 1n,
+              blockNumber: 1n,
+            }),
+          })
+          .where(eq(getPonderCheckpointTable().chainName, "mainnet")),
+      );
+
+      await parkLiveQueryTempTable(tx);
+
+      if (commit === false) {
+        throw new NonRetryableUserError("simulated block failure");
+      }
+    });
+  };
+
+  const tempTableOids = async () => {
+    const { rows } = await client.query<{ oid: string }>(
+      `SELECT c.oid::text AS oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname LIKE 'pg_temp%' AND c.relkind = 'r'`,
+    );
+    return rows.map((row) => row.oid);
+  };
+
+  const waitForNotifications = async (count: number) => {
+    for (let i = 0; i < 50 && notifications.length < count; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+
+  try {
+    // Block that writes to `account`.
+    await blockTransaction({ address: `0x${"1".repeat(40)}` });
+    await waitForNotifications(1);
+    const oidsAfterFirstBlock = await tempTableOids();
+
+    // Finalize updates `_ponder_checkpoint` outside of a block transaction.
+    await finalizeMultichain(qb, {
+      checkpoint: createCheckpoint({ chainId: 1n, blockNumber: 0n }),
+      tables: [account],
+      namespaceBuild: { schema: "public", viewsSchema: undefined },
+    });
+
+    // Block that fails after writing to `account`.
+    await expect(
+      blockTransaction({ address: `0x${"2".repeat(40)}`, commit: false }),
+    ).rejects.toThrow();
+
+    // Block that doesn't write to any indexed table.
+    await blockTransaction({});
+    await waitForNotifications(2);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(notifications).toStrictEqual(['["account"]', "[]"]);
+    expect(oidsAfterFirstBlock).toHaveLength(1);
+    expect(await tempTableOids()).toStrictEqual(oidsAfterFirstBlock);
+  } finally {
+    client.release();
+    await listener.query(`UNLISTEN "${channel}"`);
+    listener.release();
+  }
+});
