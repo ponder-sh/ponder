@@ -157,7 +157,7 @@ export const createLiveQueryTriggers = async (
         tx.execute(
           `
 CREATE OR REPLACE TRIGGER "${notifyTrigger}"
-AFTER INSERT OR UPDATE OR DELETE ON "${namespaceBuild.schema}"."${PONDER_CHECKPOINT_TABLE_NAME}"
+AFTER UPDATE OF latest_checkpoint ON "${namespaceBuild.schema}"."${PONDER_CHECKPOINT_TABLE_NAME}"
 FOR EACH STATEMENT EXECUTE PROCEDURE "${namespaceBuild.schema}".${notifyProcedure};`,
         ),
       );
@@ -352,7 +352,7 @@ export const createViews = async (
         tx.execute(
           `
 CREATE OR REPLACE TRIGGER "${trigger}"
-AFTER INSERT OR UPDATE OR DELETE
+AFTER UPDATE OF latest_checkpoint
 ON "${namespaceBuild.schema!}"."${PONDER_CHECKPOINT_TABLE_NAME}"
 FOR EACH STATEMENT
 EXECUTE PROCEDURE "${namespaceBuild.viewsSchema}".${notifyProcedure};`,
