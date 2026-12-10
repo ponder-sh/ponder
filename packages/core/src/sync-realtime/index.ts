@@ -968,9 +968,8 @@ export const createRealtimeSync = (
    * Finish syncing a block.
    *
    * The four cases are:
-   * 1) Block is the same as the one just processed, no-op.
-   * 2) Block is behind the last processed. This is a sign that
-   *    a reorg has occurred.
+   * 1) Block is the last processed or behind it, no-op.
+   * 2) Block does not build on the last processed. A reorg has occurred.
    * 3) Block is more than one ahead of the last processed,
    *    fetch all intermediate blocks and enqueue them again.
    * 4) Block is exactly one block ahead of the last processed,
@@ -988,10 +987,13 @@ export const createRealtimeSync = (
     const latestBlock = getLatestUnfinalizedBlock();
     const block = blockWithEventData.block;
 
-    // We already saw and handled this block. No-op.
-    if (latestBlock.hash === block.hash) {
+    // Stale or duplicate block. No-op.
+    if (
+      latestBlock.hash === block.hash ||
+      hexToNumber(latestBlock.number) > hexToNumber(block.number)
+    ) {
       args.common.logger.trace({
-        msg: "Detected duplicate block",
+        msg: "Ignored stale block",
         chain: args.chain.name,
         chain_id: args.chain.id,
         number: hexToNumber(block.number),
@@ -999,16 +1001,6 @@ export const createRealtimeSync = (
       });
 
       blockCallback?.(false);
-      return;
-    }
-
-    // Quickly check for a reorg by comparing block numbers. If the block
-    // number has not increased, a reorg must have occurred.
-    if (hexToNumber(latestBlock.number) >= hexToNumber(block.number)) {
-      const reorgEvent = await reconcileReorg(block);
-
-      blockCallback?.(false);
-      yield reorgEvent;
       return;
     }
 
@@ -1243,13 +1235,14 @@ export const createRealtimeSync = (
 
         const latestBlock = getLatestUnfinalizedBlock();
 
-        // We already saw and handled this block. No-op.
+        // Stale or duplicate block. No-op.
         if (
           latestBlock.hash === block.hash ||
+          hexToNumber(latestBlock.number) > hexToNumber(block.number) ||
           latestFetchedBlock?.hash === block.hash
         ) {
           args.common.logger.trace({
-            msg: "Detected duplicate block",
+            msg: "Ignored stale block",
             chain: args.chain.name,
             chain_id: args.chain.id,
             number: hexToNumber(block.number),
