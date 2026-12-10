@@ -256,7 +256,7 @@ ponder.on("Neighborhood:NewNeighbor", async ({ event, context }) => {
 The `context.network` object includes information about the network that the current event is from. The object is strictly typed according to the networks you defined in your config.
 
 ```ts [src/index.ts]
-ponder.on("UniswapV3Factory:Ownership", async ({ event, context }) => {
+ponder.on("UniswapV3Factory:OwnerChanged", async ({ event, context }) => {
   context.network;
   //      ^? { name: "mainnet", chainId 1 } | { name: "base", chainId 8453 }
 
