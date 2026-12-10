@@ -267,7 +267,7 @@ export default createConfig({
 | **chain** |                `string`                | **Required**. The name of the chain this block interval is deployed to. References the `chains` field. Also supports [multiple chains](/docs/config/contracts#chain). |
 | **startBlock** |                `number \| "latest"`                | **Default: `0`**. Block number or tag to start syncing events. |
 | **endBlock** |                `number \| "latest"`                | **Default: `undefined`**. Block number or tag to stop syncing events. If this field is specified, the contract will not be indexed in realtime. This field can be used alongside `startBlock` to index a specific block range. |
-| **interval** |                `number`                | **Default: `1`**. The interval between blocks to index. Must be a non-zero integer. |
+| **interval** |                `number`                | **Default: `1`**. The interval between blocks to index. |
 
 ## `factory`
 
