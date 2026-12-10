@@ -139,6 +139,7 @@ jobs:
         env:
           DATABASE_URL: ${{ matrix.database == 'Postgres' && 'postgresql://postgres:postgres@localhost:5432/postgres' || '' }}
         run: |
+          pnpm --filter "ponder" wagmi generate
           if [ "${{ matrix.runtime }}" = "bun" ]; then
             pnpm --filter "ponder" test:bun
           else
