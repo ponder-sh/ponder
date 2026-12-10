@@ -968,9 +968,8 @@ export const createRealtimeSync = (
    * Finish syncing a block.
    *
    * The four cases are:
-   * 1) Block is not ahead of the last processed, no-op.
-   * 2) Block is exactly one ahead but its parent is not the last
-   *    processed. A reorg has occurred.
+   * 1) Block is the last processed or behind it, no-op.
+   * 2) Block does not build on the last processed. A reorg has occurred.
    * 3) Block is more than one ahead of the last processed,
    *    fetch all intermediate blocks and enqueue them again.
    * 4) Block is exactly one block ahead of the last processed,
@@ -989,7 +988,10 @@ export const createRealtimeSync = (
     const block = blockWithEventData.block;
 
     // Stale or duplicate block. No-op.
-    if (hexToNumber(latestBlock.number) >= hexToNumber(block.number)) {
+    if (
+      latestBlock.hash === block.hash ||
+      hexToNumber(latestBlock.number) > hexToNumber(block.number)
+    ) {
       args.common.logger.trace({
         msg: "Ignored stale block",
         chain: args.chain.name,
@@ -1235,7 +1237,8 @@ export const createRealtimeSync = (
 
         // Stale or duplicate block. No-op.
         if (
-          hexToNumber(latestBlock.number) >= hexToNumber(block.number) ||
+          latestBlock.hash === block.hash ||
+          hexToNumber(latestBlock.number) > hexToNumber(block.number) ||
           latestFetchedBlock?.hash === block.hash
         ) {
           args.common.logger.trace({
