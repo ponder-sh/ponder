@@ -33,6 +33,7 @@ import {
   getChain,
   getErc20IndexingBuild,
   getPairWithFactoryIndexingBuild,
+  testClient,
 } from "@/_test/utils.js";
 import { buildLogFactory } from "@/build/factory.js";
 import type {
@@ -1364,14 +1365,22 @@ test("handleReorg() finds common ancestor", async () => {
   const blockData1 = await simulateBlock();
   await drainAsyncGenerator(realtimeSync.sync(blockData1.block));
 
+  const afterBlock1 = await testClient.snapshot();
+
   const blockData2 = await simulateBlock();
   await drainAsyncGenerator(realtimeSync.sync(blockData2.block));
 
   const blockData3 = await simulateBlock();
   await drainAsyncGenerator(realtimeSync.sync(blockData3.block));
 
+  // Replace blocks 2 and 3 with a longer fork.
+  await testClient.revert({ id: afterBlock1 });
+  await testClient.increaseTime({ seconds: 1 });
+  await testClient.mine({ blocks: 2 });
+  const { block: reorgedBlock4 } = await simulateBlock();
+
   const syncResult = await drainAsyncGenerator(
-    realtimeSync.sync(blockData2.block),
+    realtimeSync.sync(reorgedBlock4),
   );
 
   expect(syncResult).toHaveLength(1);
@@ -1395,14 +1404,16 @@ test("handleReorg() removes child addresses with more than one parent", async ()
   const { address: parentY } = await deployErc20({ sender: ALICE });
   const { block: finalizedBlock } = await simulateBlock();
 
-  const { block: block1 } = await simulateBlock();
+  const beforeBlock1 = await testClient.snapshot();
+  await simulateBlock();
   const { block: block2 } = await mintErc20({
     erc20: parentX,
     to: BOB,
     amount: 1n,
     sender: ALICE,
   });
-  const { block: block3 } = await mintErc20({
+  const afterBlock2 = await testClient.snapshot();
+  await mintErc20({
     erc20: parentY,
     to: BOB,
     amount: 1n,
@@ -1464,14 +1475,22 @@ test("handleReorg() removes child addresses with more than one parent", async ()
   );
 
   // Reorg the block where the second parent emitted the child address.
-  await drainAsyncGenerator(realtimeSync.sync(block3));
+  await testClient.revert({ id: afterBlock2 });
+  await testClient.increaseTime({ seconds: 1 });
+  await testClient.mine({ blocks: 2 });
+  const { block: reorgedBlock5 } = await simulateBlock();
+  await drainAsyncGenerator(realtimeSync.sync(reorgedBlock5));
 
   expect(childAddresses.get(factory.id)).toStrictEqual(
     new Map([[child, hexToNumber(block2.number)]]),
   );
 
   // Reorg the block where the child address was first found.
-  await drainAsyncGenerator(realtimeSync.sync(block1));
+  await testClient.revert({ id: beforeBlock1 });
+  await testClient.increaseTime({ seconds: 1 });
+  await testClient.mine({ blocks: 2 });
+  const { block: reorgedBlock3 } = await simulateBlock();
+  await drainAsyncGenerator(realtimeSync.sync(reorgedBlock3));
 
   expect(childAddresses.get(factory.id)).toStrictEqual(new Map());
   expect(realtimeSync.unfinalizedBlocks).toHaveLength(0);
