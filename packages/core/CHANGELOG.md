@@ -1,5 +1,19 @@
 # ponder
 
+## 0.18.10
+
+### Patch Changes
+
+- [#2537](https://github.com/ponder-sh/ponder/pull/2537) [`07f9b97`](https://github.com/ponder-sh/ponder/commit/07f9b97f29509628eadb8245d52aaa6f8f902692) Thanks [@kyscott18](https://github.com/kyscott18)! - Fixed a bug that caused Postgres backend memory to grow during live indexing.
+
+- [#2523](https://github.com/ponder-sh/ponder/pull/2523) [`0325af0`](https://github.com/ponder-sh/ponder/commit/0325af09047c692895de02a5cced2c7dd67dcf0f) Thanks [@frontier159](https://github.com/frontier159)! - Fixed a bug that caused the `ponder_realtime_reorg_total` metric to never report reorgs.
+
+- [#2517](https://github.com/ponder-sh/ponder/pull/2517) [`2a0eab6`](https://github.com/ponder-sh/ponder/commit/2a0eab614d3960dc10e3f1feb14bc75ad9d1ecba) Thanks [@emtesenair](https://github.com/emtesenair)! - Fixed a bug that caused a `ponder start` or `ponder dev` process that exited with `Failed to acquire lock on schema` to release the lock held by the running app. A later instance could then start on the same schema while the first one was still indexing.
+
+- [#2539](https://github.com/ponder-sh/ponder/pull/2539) [`6d3e900`](https://github.com/ponder-sh/ponder/commit/6d3e900b30be1554132b74eb139802edbbf94101) Thanks [@kyscott18](https://github.com/kyscott18)! - Fixed a bug that caused live indexing to treat a stale `latest` block, such as one returned by a lagging or load-balanced RPC, as a reorg, reverting and reprocessing blocks that were still canonical.
+
+- [#2529](https://github.com/ponder-sh/ponder/pull/2529) [`b121ba6`](https://github.com/ponder-sh/ponder/commit/b121ba694ee77619a8bae37d0592c354b8da70f8) Thanks [@zakazaka95](https://github.com/zakazaka95)! - Fixed a crash with `Maximum call stack size exceeded` when merging large event batches during omnichain indexing.
+
 ## 0.18.9
 
 ### Patch Changes
