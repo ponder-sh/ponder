@@ -196,7 +196,7 @@ To determine which network the current event is from, use the `context.network` 
 ```ts [src/index.ts]
 import { ponder } from "ponder:registry";
 
-ponder.on("UniswapV3Factory:Ownership", async ({ event, context }) => {
+ponder.on("UniswapV3Factory:OwnerChanged", async ({ event, context }) => {
   context.network;
   //      ^? { name: "mainnet", chainId 1 } | { name: "base", chainId 8453 }
 
@@ -222,7 +222,7 @@ The Uniswap V3 factory contract is deployed to the same address on most chains, 
 ```ts [ponder.config.ts]
 import { createConfig } from "ponder";
 import { http } from "viem";
-import { UniswapV3FactoryAbi } from "./abis/EntryPoint";
+import { UniswapV3FactoryAbi } from "./abis/UniswapV3Factory";
 
 export default createConfig({
   networks: {
