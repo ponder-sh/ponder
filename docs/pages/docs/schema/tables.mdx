@@ -66,6 +66,18 @@ export const accounts = onchainTable("accounts", (t) => ({
 }));
 ```
 
+By default, `hex` and `text` columns use the default collation of the database. Pass the `collation` option to use a different one. The `"C"` collation compares by byte value, which is faster than a linguistic collation like `en_US.UTF-8`. It does not change query results for `hex` columns because `hex` values are lowercase ASCII. For `text` columns, it sorts uppercase ASCII letters before lowercase, and case-insensitive matching only applies to ASCII letters.
+
+```ts [ponder.schema.ts]
+import { onchainTable } from "ponder";
+
+export const accounts = onchainTable("accounts", (t) => ({
+  address: t.hex({ collation: "C" }).primaryKey(), // [!code focus]
+  name: t.text({ collation: "C" }), // [!code focus]
+  balance: t.bigint().notNull(),
+}));
+```
+
 ## Enums
 
 To define an enum, use the `onchainEnum` function. Then, use the value returned by `onchainEnum` as a column type. Under the hood, `onchainEnum` creates a PostgreSQL [enumerated type](https://www.postgresql.org/docs/current/datatype-enum.html).

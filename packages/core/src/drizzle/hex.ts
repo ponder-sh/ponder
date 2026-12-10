@@ -11,7 +11,18 @@ import {
   PgColumnBuilder,
 } from "drizzle-orm/pg-core";
 
-export type PgHexBuilderInitial<TName extends string> = PgHexBuilder<{
+export type PgCollation = "C" | "POSIX" | (string & {});
+
+export interface PgHexConfig<
+  TCollation extends PgCollation | undefined = PgCollation | undefined,
+> {
+  collation?: TCollation;
+}
+
+export type PgHexBuilderInitial<
+  TName extends string,
+  TCollation extends PgCollation | undefined = undefined,
+> = PgHexBuilder<{
   name: TName;
   dataType: "string";
   columnType: "PgHex";
@@ -19,15 +30,23 @@ export type PgHexBuilderInitial<TName extends string> = PgHexBuilder<{
   driverParam: string;
   enumValues: undefined;
   generated: undefined;
+  collation: TCollation;
 }>;
 
 export class PgHexBuilder<
-  T extends ColumnBuilderBaseConfig<"string", "PgHex">,
-> extends PgColumnBuilder<T> {
+  T extends ColumnBuilderBaseConfig<"string", "PgHex"> & {
+    collation?: PgCollation | undefined;
+  },
+> extends PgColumnBuilder<
+  T,
+  { collation: T["collation"] },
+  { collation: T["collation"] }
+> {
   static override readonly [entityKind]: string = "PgHexBuilder";
 
-  constructor(name: T["name"]) {
+  constructor(name: T["name"], config: PgHexConfig<T["collation"]>) {
     super(name, "string", "PgHex");
+    this.config.collation = config.collation;
   }
 
   /** @internal */
@@ -43,9 +62,17 @@ export class PgHexBuilder<
 }
 
 export class PgHex<
-  T extends ColumnBaseConfig<"string", "PgHex">,
-> extends PgColumn<T> {
+  T extends ColumnBaseConfig<"string", "PgHex"> & {
+    collation?: PgCollation | undefined;
+  },
+> extends PgColumn<
+  T,
+  { collation: T["collation"] },
+  { collation: T["collation"] }
+> {
   static override readonly [entityKind]: string = "PgHex";
+
+  readonly collation: T["collation"] = this.config.collation;
 
   getSQLType(): string {
     return "text";
