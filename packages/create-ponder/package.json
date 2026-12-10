@@ -1,6 +1,6 @@
 {
   "name": "create-ponder",
-  "version": "0.18.9",
+  "version": "0.18.10",
   "type": "module",
   "description": "CLI tool to create Ponder projects",
   "license": "MIT",
