@@ -284,7 +284,7 @@ export async function createViews({
     db.execute(
       `
 CREATE OR REPLACE TRIGGER "${trigger}"
-AFTER INSERT OR UPDATE OR DELETE
+AFTER UPDATE OF latest_checkpoint
 ON "${cliOptions.schema!}"."${PONDER_CHECKPOINT_TABLE_NAME}"
 FOR EACH STATEMENT
 EXECUTE PROCEDURE "${cliOptions.viewsSchema}".${notifyProcedure};`,
