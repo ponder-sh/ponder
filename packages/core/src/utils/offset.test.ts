@@ -109,3 +109,36 @@ test("getNestedParamOffset", () => {
     ),
   ).toEqual(32 * 6);
 });
+
+test("getNestedParamOffset handles nested dynamic tuple", () => {
+  // nested tuple is encoded in the tail, after the 3 head slots of Foo_e
+  const signature = [
+    "struct Bar_d { string x; address y }",
+    "struct Foo_e { address a; Bar_d b; address c }",
+    "Foo_e indexed foo",
+  ];
+
+  expect(
+    getNestedParamOffset(
+      parseAbiParameter(signature) as TupleAbiParameter,
+      "b.y".split("."),
+    ),
+  ).toEqual(32 * 3 + 32);
+});
+
+test("getNestedParamOffset throws for nested dynamic tuple after dynamic parameter", () => {
+  const signature = [
+    "struct Bar_e { string x; address y }",
+    "struct Foo_f { string a; Bar_e b }",
+    "Foo_f indexed foo",
+  ];
+
+  expect(() =>
+    getNestedParamOffset(
+      parseAbiParameter(signature) as TupleAbiParameter,
+      "b.y".split("."),
+    ),
+  ).toThrowError(
+    "Factory event parameter 'foo.b.y' is not supported. Its location in the event data depends on the length of a preceding dynamic parameter.",
+  );
+});
