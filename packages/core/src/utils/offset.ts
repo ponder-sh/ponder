@@ -67,6 +67,7 @@ export type TupleAbiParameter = AbiParameter & {
 export function getNestedParamOffset(
   param: TupleAbiParameter,
   names: string[],
+  fullNames: string[] = [param.name!, ...names],
 ): number {
   let consumed = 0;
   let isFound = false;
@@ -83,7 +84,18 @@ export function getNestedParamOffset(
         const nestedConsumed = getNestedParamOffset(
           component as TupleAbiParameter,
           names.slice(1),
+          fullNames,
         );
+
+        // A dynamic tuple is encoded in the tail, after the head of the
+        // enclosing tuple, rather than in place.
+        if (hasDynamicChild(component)) {
+          return (
+            getDynamicParamOffset(param.components, component, fullNames) +
+            nestedConsumed
+          );
+        }
+
         return consumed + nestedConsumed;
       } else {
         throw new Error(
@@ -104,7 +116,33 @@ export function getNestedParamOffset(
   return consumed;
 }
 
-function hasDynamicChild(param: AbiParameter) {
+/**
+ * Returns the offset of the tail-encoded `param` within the encoding of `params`.
+ *
+ * The location is only known in advance if no preceding parameter is dynamic,
+ * because the tail of each dynamic parameter is encoded in order.
+ */
+export function getDynamicParamOffset(
+  params: readonly AbiParameter[],
+  param: AbiParameter,
+  names: string[],
+): number {
+  const index = params.indexOf(param);
+
+  if (params.slice(0, index).some(hasDynamicChild)) {
+    throw new Error(
+      `Factory event parameter '${names.join(".")}' is not supported. Its location in the event data depends on the length of a preceding dynamic parameter.`,
+    );
+  }
+
+  let consumed = 0;
+  for (const p of params) {
+    consumed += getBytesConsumedByParam(p);
+  }
+  return consumed;
+}
+
+export function hasDynamicChild(param: AbiParameter) {
   const { type } = param;
   if (type === "string") return true;
   if (type === "bytes") return true;

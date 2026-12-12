@@ -5,7 +5,9 @@ import { dedupe } from "@/utils/dedupe.js";
 import { toLowerCase } from "@/utils/lowercase.js";
 import {
   getBytesConsumedByParam,
+  getDynamicParamOffset,
   getNestedParamOffset,
+  hasDynamicChild,
   type TupleAbiParameter,
 } from "@/utils/offset.js";
 
@@ -85,9 +87,18 @@ export function buildLogFactory({
 
       if (params.length > 1) {
         const nestedOffset = getNestedParamOffset(
-          nonIndexedInputs[nonIndexedInputPosition]! as TupleAbiParameter,
+          nonIndexedParameter as TupleAbiParameter,
           params.slice(1),
         );
+
+        // A dynamic tuple is encoded in the tail of the event data.
+        if (hasDynamicChild(nonIndexedParameter)) {
+          offset = getDynamicParamOffset(
+            nonIndexedInputs,
+            nonIndexedParameter,
+            params,
+          );
+        }
 
         offset += nestedOffset;
       }
