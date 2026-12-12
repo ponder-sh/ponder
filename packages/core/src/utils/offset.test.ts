@@ -142,3 +142,21 @@ test("getNestedParamOffset throws for nested dynamic tuple after dynamic paramet
     "Factory event parameter 'foo.b.y' is not supported. Its location in the event data depends on the length of a preceding dynamic parameter.",
   );
 });
+
+test("getNestedParamOffset includes full parameter path in error for deeply nested dynamic tuple", () => {
+  const signature = [
+    "struct Baz_a { string x; address y }",
+    "struct Bar_f { string a; Baz_a c }",
+    "struct Foo_g { address owner; Bar_f b }",
+    "Foo_g indexed foo",
+  ];
+
+  expect(() =>
+    getNestedParamOffset(
+      parseAbiParameter(signature) as TupleAbiParameter,
+      "b.c.y".split("."),
+    ),
+  ).toThrowError(
+    "Factory event parameter 'foo.b.c.y' is not supported. Its location in the event data depends on the length of a preceding dynamic parameter.",
+  );
+});

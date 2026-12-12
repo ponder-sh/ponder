@@ -67,6 +67,7 @@ export type TupleAbiParameter = AbiParameter & {
 export function getNestedParamOffset(
   param: TupleAbiParameter,
   names: string[],
+  fullNames: string[] = [param.name!, ...names],
 ): number {
   let consumed = 0;
   let isFound = false;
@@ -83,16 +84,15 @@ export function getNestedParamOffset(
         const nestedConsumed = getNestedParamOffset(
           component as TupleAbiParameter,
           names.slice(1),
+          fullNames,
         );
 
         // A dynamic tuple is encoded in the tail, after the head of the
         // enclosing tuple, rather than in place.
         if (hasDynamicChild(component)) {
           return (
-            getDynamicParamOffset(param.components, component, [
-              param.name!,
-              ...names,
-            ]) + nestedConsumed
+            getDynamicParamOffset(param.components, component, fullNames) +
+            nestedConsumed
           );
         }
 
