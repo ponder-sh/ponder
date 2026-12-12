@@ -344,6 +344,32 @@ describe("static", () => {
     });
   });
 
+  describe("struct: (uint256,address) with empty names", () => {
+    test("default", () => {
+      const result = decodeAbiParameters(
+        [
+          {
+            type: "tuple",
+            components: [
+              { name: "", type: "uint256" },
+              { name: "", type: "address" },
+            ],
+          },
+        ],
+        "0x00000000000000000000000000000000000000000000000000000000000001a4000000000000000000000000a5cc3c03994db5b0d9a5eedd10cabab0813678ac",
+        { formatAddress: toLowerCase },
+      );
+      expect(result).toMatchInlineSnapshot(`
+        [
+          [
+            420n,
+            "0xa5cc3c03994db5b0d9a5eedd10cabab0813678ac",
+          ],
+        ]
+      `);
+    });
+  });
+
   describe("struct: ()", () => {
     test("default", () => {
       const result = decodeAbiParameters(
