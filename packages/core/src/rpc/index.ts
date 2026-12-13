@@ -354,7 +354,9 @@ export const createRpc = ({
     timeouts.add(timeoutId);
   };
 
-  const getBucket = async (): Promise<Bucket> => {
+  const getBucket = async (
+    failedBuckets: ReadonlySet<Bucket>,
+  ): Promise<Bucket> => {
     let availableBuckets: Bucket[];
 
     // Note: wait for the next event loop to ensure that the bucket rps are updated
@@ -389,6 +391,13 @@ export const createRpc = ({
 
     clearTimeout(noAvailableBucketsTimer);
     noAvailableBucketsTimer = undefined;
+
+    if (failedBuckets.size > 0) {
+      const preferredBuckets = availableBuckets.filter(
+        (bucket) => !failedBuckets.has(bucket),
+      );
+      if (preferredBuckets.length > 0) availableBuckets = preferredBuckets;
+    }
 
     if (Math.random() < EPSILON) {
       const randomBucket =
@@ -458,6 +467,7 @@ export const createRpc = ({
     concurrency,
     worker: async ({ body, context }) => {
       const logger = context?.logger ?? common.logger;
+      const failedBuckets = new Set<Bucket>();
 
       for (let i = 0; i <= RETRY_COUNT; i++) {
         let endClock = startClock();
@@ -472,7 +482,7 @@ export const createRpc = ({
             duration: 15_000,
           });
         }, 15_000);
-        const bucket = await getBucket();
+        const bucket = await getBucket(failedBuckets);
         clearTimeout(t);
         const getBucketDuration = endClock();
         endClock = startClock();
@@ -608,6 +618,7 @@ export const createRpc = ({
             error.status === 429 ||
             error instanceof TimeoutError
           ) {
+            failedBuckets.add(bucket);
             if (bucket.isActive) {
               bucket.isActive = false;
               bucket.isWarmingUp = false;
