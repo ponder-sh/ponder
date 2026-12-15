@@ -1,9 +1,8 @@
+import { expect, test, vi } from "bun:test";
 import { type Address, type Hex, hexToNumber, numberToHex } from "viem";
-import { expect, test, vi } from "vitest";
-import type { SyncBlock, SyncTransaction } from "@/internal/types.js";
-import type { RequestParameters, Rpc } from "@/rpc/index.js";
-import { zeroLogsBloom } from "@/sync-realtime/bloom.js";
-import { drainAsyncGenerator } from "@/utils/generators.js";
+import type { SyncBlock, SyncLog, SyncTransaction } from "../internal/types.js";
+import { zeroLogsBloom } from "../sync-realtime/bloom.js";
+import { drainAsyncGenerator } from "../utils/generators.js";
 import {
   debug_traceBlockByNumber,
   eth_getLogs,
@@ -12,6 +11,7 @@ import {
   standardizeTransactions,
   validateLogsAndBlock,
 } from "./actions.js";
+import type { RequestParameters, Rpc } from "./index.js";
 
 test("debug trace actions rebuild traceAddress from the call tree", async () => {
   const frame = (overrides: Record<string, unknown> = {}) => ({
@@ -80,18 +80,27 @@ test("debug trace actions exclude reverted traces and their children", async () 
     { tracer: "callTracer" },
   ]);
 
-  expect(traces.map((trace) => trace.trace.traceAddress)).toStrictEqual([
-    [],
-    [1],
-    [1, 1],
-  ]);
+  expect(
+    traces.map((trace) => trace.trace.traceAddress),
+  ).toMatchInlineSnapshot(`
+    [
+      [],
+      [
+        1,
+      ],
+      [
+        1,
+        1,
+      ],
+    ]
+  `);
 });
 
 const hash =
   "0x1111111111111111111111111111111111111111111111111111111111111111" as const;
 const address = "0x2222222222222222222222222222222222222222" as const;
 
-const log = {
+const log: SyncLog = {
   blockNumber: "0x1",
   logIndex: "0x0",
   blockHash: hash,
@@ -100,6 +109,7 @@ const log = {
   data: "0x",
   transactionHash: hash,
   transactionIndex: "0x0",
+  removed: false,
 };
 
 test("eth_getLogs chunks address arrays and merges responses in order", async () => {
@@ -107,8 +117,16 @@ test("eth_getLogs chunks address arrays and merges responses in order", async ()
     { length: 51 },
     (_, index) => `0x${index.toString(16).padStart(40, "0")}` as Address,
   );
-  const firstLog = { ...log, address: addresses[0], blockNumber: "0x2" };
-  const secondLog = { ...log, address: addresses[50], logIndex: "0x1" };
+  const firstLog: SyncLog = {
+    ...log,
+    address: addresses[0]!,
+    blockNumber: "0x2",
+  };
+  const secondLog: SyncLog = {
+    ...log,
+    address: addresses[50]!,
+    logIndex: "0x1",
+  };
   const requests: Extract<RequestParameters, { method: "eth_getLogs" }>[] = [];
   const rpcRequest = vi.fn(
     async (request: Extract<RequestParameters, { method: "eth_getLogs" }>) => {
@@ -137,7 +155,7 @@ test("eth_getLogs chunks address arrays and merges responses in order", async ()
   expect(requests).toHaveLength(2);
   expect(requests.map((request) => request.params[0].address)).toStrictEqual([
     addresses.slice(0, 50),
-    [addresses[50]],
+    [addresses[50]!],
   ]);
   expect(params[0].address).toStrictEqual(addresses);
 });
@@ -153,11 +171,22 @@ test("eth_getLogs sorts logs by block number and log index", async () => {
   const result = await eth_getLogs(rpc, [{ fromBlock: "0x1", toBlock: "0x2" }]);
   expect(
     result.map(({ blockNumber, logIndex }) => [blockNumber, logIndex]),
-  ).toStrictEqual([
-    ["0x1", "0x0"],
-    ["0x1", "0x1"],
-    ["0x2", "0x0"],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        "0x1",
+        "0x0",
+      ],
+      [
+        "0x1",
+        "0x1",
+      ],
+      [
+        "0x2",
+        "0x0",
+      ],
+    ]
+  `);
 });
 
 test("standardizeTransactions() sorts transactions by transaction index", () => {
@@ -179,7 +208,13 @@ test("standardizeTransactions() sorts transactions by transaction index", () => 
   );
   expect(
     transactions.map(({ transactionIndex }) => transactionIndex),
-  ).toStrictEqual(["0x0", "0x1", "0x2"]);
+  ).toMatchInlineSnapshot(`
+    [
+      "0x0",
+      "0x1",
+      "0x2",
+    ]
+  `);
 });
 
 test("eth_getLogs skips empty address arrays", async () => {
@@ -190,7 +225,7 @@ test("eth_getLogs skips empty address arrays", async () => {
     { method: "eth_getLogs" }
   >["params"] = [{ address: [] }];
 
-  await expect(eth_getLogs(rpc, params)).resolves.toStrictEqual([]);
+  await expect(eth_getLogs(rpc, params)).resolves.toMatchInlineSnapshot(`[]`);
   expect(rpcRequest).not.toHaveBeenCalled();
 });
 
@@ -222,15 +257,30 @@ test("eth_getLogsWithPagination yields pages lazily and grows the range", async 
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([[0, 499]]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        0,
+        499,
+      ],
+    ]
+  `);
 
   const pages = await drainAsyncGenerator(generator);
   expect(
     pages.map(({ fromBlock, toBlock }) => [fromBlock, toBlock]),
-  ).toStrictEqual([
-    [500, 1024],
-    [1025, 1100],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        500,
+        1024,
+      ],
+      [
+        1025,
+        1100,
+      ],
+    ]
+  `);
   expect(pages.map((page) => page.logs[0]!.blockNumber)).toStrictEqual([
     numberToHex(500),
     numberToHex(1025),
@@ -240,11 +290,22 @@ test("eth_getLogsWithPagination yields pages lazily and grows the range", async 
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([
-    [0, 499],
-    [500, 1024],
-    [1025, 1100],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        0,
+        499,
+      ],
+      [
+        500,
+        1024,
+      ],
+      [
+        1025,
+        1100,
+      ],
+    ]
+  `);
   for (const [rpcRequest, requestContext] of request.mock.calls) {
     expect(rpcRequest.params[0]).toMatchObject({ address, topics: [hash] });
     expect(requestContext).toBe(context);
@@ -283,12 +344,26 @@ test("eth_getLogsWithPagination retries suggested ranges and keeps the limit per
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([
-    [0, 44],
-    [0, 19],
-    [20, 39],
-    [40, 44],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        0,
+        44,
+      ],
+      [
+        0,
+        19,
+      ],
+      [
+        20,
+        39,
+      ],
+      [
+        40,
+        44,
+      ],
+    ]
+  `);
 
   const otherRequest = vi.fn(
     async (
@@ -306,7 +381,14 @@ test("eth_getLogsWithPagination retries suggested ranges and keeps the limit per
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([[45, 89]]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        45,
+        89,
+      ],
+    ]
+  `);
 
   request.mockClear();
   await drainAsyncGenerator(
@@ -319,11 +401,22 @@ test("eth_getLogsWithPagination retries suggested ranges and keeps the limit per
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([
-    [45, 64],
-    [65, 84],
-    [85, 89],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        45,
+        64,
+      ],
+      [
+        65,
+        84,
+      ],
+      [
+        85,
+        89,
+      ],
+    ]
+  `);
 });
 
 const receipt = {
@@ -357,11 +450,15 @@ test("eth_getTransactionReceipts falls back to eth_getTransactionReceipt per RPC
     { request: { method: "eth_getTransactionReceipt", params: [hash] } },
   ]);
   await eth_getTransactionReceipts(rpc, params);
-  expect(request.mock.calls.map(([request]) => request.method)).toStrictEqual([
-    "eth_getBlockReceipts",
-    "eth_getTransactionReceipt",
-    "eth_getTransactionReceipt",
-  ]);
+  expect(
+    request.mock.calls.map(([request]) => request.method),
+  ).toMatchInlineSnapshot(`
+    [
+      "eth_getBlockReceipts",
+      "eth_getTransactionReceipt",
+      "eth_getTransactionReceipt",
+    ]
+  `);
 
   const otherRequest = vi.fn(async () => [receipt]);
   const otherRpc = { request: otherRequest } as unknown as Rpc;
@@ -392,7 +489,12 @@ test("eth_getTransactionReceipts sorts receipts by transaction index", async () 
   const [response] = await eth_getTransactionReceipts(rpc, params);
   expect(
     response!.receipts.map(({ transactionIndex }) => transactionIndex),
-  ).toStrictEqual(["0x0", "0x1"]);
+  ).toMatchInlineSnapshot(`
+    [
+      "0x0",
+      "0x1",
+    ]
+  `);
 
   const fallbackRequest = vi.fn(async (request: RequestParameters) => {
     if (request.method === "eth_getBlockReceipts") {
@@ -415,7 +517,12 @@ test("eth_getTransactionReceipts sorts receipts by transaction index", async () 
     responses.flatMap(({ receipts }) =>
       receipts.map(({ transactionIndex }) => transactionIndex),
     ),
-  ).toStrictEqual(["0x0", "0x1"]);
+  ).toMatchInlineSnapshot(`
+    [
+      "0x0",
+      "0x1",
+    ]
+  `);
 });
 
 test("eth_getLogsWithPagination retries unfinished blocks and grows inferred ranges", async () => {
@@ -434,7 +541,7 @@ test("eth_getLogsWithPagination retries unfinished blocks and grows inferred ran
       { fromBlock: "0x0", toBlock: numberToHex(1200) },
     ]),
   );
-  expect(pages[0]!.logs).toStrictEqual([]);
+  expect(pages[0]!.logs).toMatchInlineSnapshot(`[]`);
   expect(pages.slice(1).map((page) => page.logs[0]!.blockNumber)).toStrictEqual(
     [numberToHex(500), numberToHex(763), numberToHex(1039)],
   );
@@ -443,13 +550,30 @@ test("eth_getLogsWithPagination retries unfinished blocks and grows inferred ran
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([
-    [0, 499],
-    [500, 1024],
-    [500, 762],
-    [763, 1038],
-    [1039, 1200],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        0,
+        499,
+      ],
+      [
+        500,
+        1024,
+      ],
+      [
+        500,
+        762,
+      ],
+      [
+        763,
+        1038,
+      ],
+      [
+        1039,
+        1200,
+      ],
+    ]
+  `);
 });
 
 test("eth_getLogsWithPagination propagates errors when retries are exhausted", async () => {
@@ -473,10 +597,18 @@ test("eth_getLogsWithPagination propagates errors when retries are exhausted", a
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([
-    [0, 1],
-    [0, 0],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        0,
+        1,
+      ],
+      [
+        0,
+        0,
+      ],
+    ]
+  `);
 });
 
 test("eth_getLogsWithPagination uses fixed ranges and disables range retries", async () => {
@@ -500,11 +632,22 @@ test("eth_getLogsWithPagination uses fixed ranges and disables range retries", a
       hexToNumber(request.params[0].fromBlock as Hex),
       hexToNumber(request.params[0].toBlock as Hex),
     ]),
-  ).toStrictEqual([
-    [0, 1],
-    [2, 3],
-    [4, 4],
-  ]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        0,
+        1,
+      ],
+      [
+        2,
+        3,
+      ],
+      [
+        4,
+        4,
+      ],
+    ]
+  `);
 
   request.mockClear();
   const error = { message: "Max range: 1" };
@@ -573,5 +716,7 @@ test("validateLogsAndBlock rejects mismatched block hashes", () => {
       logsRequest,
       blockRequest,
     ),
-  ).toThrow("has a 'log.blockHash'");
+  ).toThrowErrorMatchingInlineSnapshot(
+    `"Inconsistent RPC response data. The log with 'logIndex' 0x0 (0) has a 'log.blockHash' of 0x2222222222222222222222222222222222222222222222222222222222222222, but the associated block has a 'block.hash' of 0x1111111111111111111111111111111111111111111111111111111111111111."`,
+  );
 });

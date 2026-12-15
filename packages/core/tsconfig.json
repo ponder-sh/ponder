@@ -3,6 +3,7 @@
   "include": ["src/**/*.ts", "src/**/*.tsx"],
   "exclude": [],
   "compilerOptions": {
+    "types": ["node", "bun"],
     "paths": {
       "@/*": ["./src/*"],
       "@ponder/client": ["../client/src"],

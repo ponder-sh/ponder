@@ -1,6 +1,19 @@
-import { expect, test, vi } from "vitest";
-import { onchainTable } from "@/drizzle/onchain.js";
-import { normalizeColumn, normalizeUpdateSet } from "./utils.js";
+import { expect, test, vi } from "bun:test";
+import { zeroAddress } from "viem";
+import { ALICE } from "../_test/constants.js";
+import { onchainTable } from "../drizzle/onchain.js";
+import {
+  BigIntSerializationError,
+  NonRetryableUserError,
+  NotNullConstraintError,
+} from "../internal/errors.js";
+import { validateUpdateSet } from "./index.js";
+import {
+  getPrimaryKeyCache,
+  normalizeColumn,
+  normalizeRow,
+  normalizeUpdateSet,
+} from "./utils.js";
 
 test("normalize smallint", () => {
   const column = onchainTable("account", (t) => ({
@@ -89,13 +102,138 @@ test("normalize json", () => {
     }
     expect(
       normalizeColumn(column, { a: undefined, b: new Date(0) }, false),
-    ).toStrictEqual({ b: "1970-01-01T00:00:00.000Z" });
+    ).toMatchInlineSnapshot(`
+      {
+        "b": "1970-01-01T00:00:00.000Z",
+      }
+    `);
   }
 
   expect(
     normalizeColumn(table.metadatas, ["1", { a: 1 }], false),
-  ).toStrictEqual(["1", { a: 1 }]);
+  ).toMatchInlineSnapshot(`
+    [
+      "1",
+      {
+        "a": 1,
+      },
+    ]
+  `);
   expect(
     normalizeColumn(table.metadatas2, [[{ a: 1 }, "1"]], false),
-  ).toStrictEqual([[{ a: 1 }, "1"]]);
+  ).toMatchInlineSnapshot(`
+    [
+      [
+        {
+          "a": 1,
+        },
+        "1",
+      ],
+    ]
+  `);
+});
+
+test("normalizeRow() default, $default, $onUpdateFn", () => {
+  const table = onchainTable("account", (t) => ({
+    address: t.hex().primaryKey(),
+    default: t.integer().default(0),
+    defaultFn: t.bigint().$default(() => 10n),
+    onUpdateFn: t
+      .bigint()
+      .notNull()
+      .$onUpdateFn(() => 20n),
+    nullable: t.text(),
+  }));
+
+  // Note: `$onUpdateFn` also provides the insert value.
+  expect(
+    normalizeRow(table, { address: zeroAddress }, false),
+  ).toMatchInlineSnapshot(`
+    {
+      "address": "0x0000000000000000000000000000000000000000",
+      "default": 0,
+      "defaultFn": 10n,
+      "nullable": null,
+      "onUpdateFn": 20n,
+    }
+  `);
+});
+
+test("normalizeRow() notNull", () => {
+  const table = onchainTable("account", (t) => ({
+    address: t.hex().primaryKey(),
+    balance: t.bigint().notNull(),
+  }));
+
+  expect(() => normalizeRow(table, { address: zeroAddress }, false)).toThrow(
+    NotNullConstraintError,
+  );
+  expect(() =>
+    normalizeRow(table, { address: zeroAddress }, false),
+  ).toThrowErrorMatchingInlineSnapshot(
+    `"Column 'account.balance' violates not-null constraint."`,
+  );
+  expect(() =>
+    normalizeRow(table, { address: zeroAddress, balance: null }, false),
+  ).toThrow(NotNullConstraintError);
+  expect(() =>
+    normalizeRow(table, { address: zeroAddress, balance: null }, false),
+  ).toThrowErrorMatchingInlineSnapshot(
+    `"Column 'account.balance' violates not-null constraint."`,
+  );
+});
+
+test("normalizeColumn() json bigint", () => {
+  const table = onchainTable("account", (t) => ({
+    address: t.hex().primaryKey(),
+    metadata: t.json(),
+  }));
+
+  expect(() =>
+    normalizeColumn(table.metadata, { balance: 10n }, false),
+  ).toThrow(BigIntSerializationError);
+  expect(() =>
+    normalizeColumn(table.metadata, { balance: 10n }, false),
+  ).toThrowErrorMatchingInlineSnapshot(
+    `"JSON.stringify cannot serialize BigInt."`,
+  );
+});
+
+test("normalizeColumn() text with null bytes", () => {
+  const table = onchainTable("account", (t) => ({
+    address: t.hex().primaryKey(),
+    name: t.text().notNull(),
+  }));
+
+  expect(
+    normalizeColumn(table.name, "tencentclub\x00\x00\x00\x00\x00\x00", false),
+  ).toMatchInlineSnapshot(`"tencentclub"`);
+});
+
+test("validateUpdateSet() primary key", () => {
+  const table = onchainTable("account", (t) => ({
+    address: t.hex().primaryKey(),
+    balance: t.bigint().notNull(),
+  }));
+  const cache = getPrimaryKeyCache([table]);
+  const prev = { address: zeroAddress, balance: 10n };
+
+  expect(() =>
+    validateUpdateSet(table, { address: ALICE }, prev, cache),
+  ).toThrow(NonRetryableUserError);
+  expect(() =>
+    validateUpdateSet(table, { address: ALICE }, prev, cache),
+  ).toThrowErrorMatchingInlineSnapshot(
+    `"Primary key column 'address' cannot be updated"`,
+  );
+
+  // Note: Setting the primary key to its current value is a no-op.
+  expect(() =>
+    validateUpdateSet(
+      table,
+      { address: zeroAddress, balance: 11n },
+      prev,
+      cache,
+    ),
+  ).not.toThrow();
 });

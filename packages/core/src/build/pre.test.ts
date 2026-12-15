@@ -1,9 +1,9 @@
+import { expect, test } from "bun:test";
 import path from "node:path";
-import { expect, test } from "vitest";
-import { withStubbedEnv } from "@/_test/utils.js";
-import { createLogger } from "@/internal/logger.js";
-import type { Options } from "@/internal/options.js";
+import { withStubbedEnv } from "../_test/utils.js";
 import { createConfig } from "../config/index.js";
+import { createLogger } from "../internal/logger.js";
+import type { Options } from "../internal/options.js";
 import { buildPre } from "./pre.js";
 
 const options = {
@@ -143,8 +143,10 @@ test("buildPre() throws for postgres database with no connection string", async 
   withStubbedEnv(
     { DATABASE_URL: undefined, PRIVATE_DATABASE_URL: undefined },
     () => {
-      expect(() => buildPre({ config, options, logger })).toThrow(
-        "Invalid database configuration: Either 'connectionString' or 'poolConfig' must be defined.",
+      expect(() =>
+        buildPre({ config, options, logger }),
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"Invalid database configuration: Either 'connectionString' or 'poolConfig' must be defined."`,
       );
     },
   );
@@ -172,20 +174,22 @@ test("buildPre() database with postgres uses pool config", async () => {
 
   const { databaseConfig } = buildPre({ config, options, logger });
 
-  expect(databaseConfig).toStrictEqual({
-    kind: "postgres",
-    poolConfig: {
-      connectionString: "postgres://username@localhost:5432/database",
-      max: 100,
-      ssl: {
-        ca: "ca",
-        cert: "cert",
-        key: "key",
+  expect(databaseConfig).toMatchInlineSnapshot(`
+    {
+      "kind": "postgres",
+      "poolConfig": {
+        "connectionString": "postgres://username@localhost:5432/database",
+        "idle_in_transaction_session_timeout": 10,
+        "keepAlive": true,
+        "max": 100,
+        "ssl": {
+          "ca": "ca",
+          "cert": "cert",
+          "key": "key",
+        },
       },
-      idle_in_transaction_session_timeout: 10,
-      keepAlive: true,
-    },
-  });
+    }
+  `);
 });
 
 test("buildPre() throws for an invalid ordering", () => {
@@ -196,7 +200,9 @@ test("buildPre() throws for an invalid ordering", () => {
     contracts: { a: { chain: "mainnet", abi: [] } },
   });
 
-  expect(() => buildPre({ config, options, logger })).toThrowError(
-    "Invalid ordering: Expected 'omnichain', 'multichain', or 'experimental_isolated', got ''.",
+  expect(() =>
+    buildPre({ config, options, logger }),
+  ).toThrowErrorMatchingInlineSnapshot(
+    `"Invalid ordering: Expected 'omnichain', 'multichain', or 'experimental_isolated', got ''."`,
   );
 });

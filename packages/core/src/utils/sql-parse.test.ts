@@ -1,7 +1,7 @@
+import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { createClient } from "@ponder/client";
-import { expect, test } from "vitest";
-import { eq, onchainTable, relations } from "@/index.js";
+import { eq, onchainTable, relations } from "../index.js";
 import {
   getSQLQueryRelations,
   parseSQLQuery,
@@ -136,9 +136,9 @@ test("validateAllowableSQLQuery() cache identity", async () => {
   expect(firstHash).not.toBe(secondHash);
 
   await validateAllowableSQLQuery(first);
-  await expect(validateAllowableSQLQuery(second)).rejects.toThrow(
-    "System tables not supported",
-  );
+  await expect(
+    validateAllowableSQLQuery(second),
+  ).rejects.toThrowErrorMatchingInlineSnapshot(`"System tables not supported"`);
 });
 
 test("validateAllowableSQLQuery() comment", async () => {

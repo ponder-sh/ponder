@@ -1,13 +1,13 @@
+import { expect, test } from "bun:test";
 import { zeroHash } from "viem";
-import { expect, test } from "vitest";
 import {
   EMPTY_BLOCK_FILTER,
   EMPTY_LOG_FILTER,
   EMPTY_TRACE_FILTER,
   EMPTY_TRANSACTION_FILTER,
   EMPTY_TRANSFER_FILTER,
-} from "@/_test/constants.js";
-import type { Filter, Fragment, FragmentAddress } from "@/internal/types.js";
+} from "../_test/constants.js";
+import type { Filter, Fragment, FragmentAddress } from "../internal/types.js";
 import {
   decodeFragment,
   encodeFragment,
