@@ -5,7 +5,6 @@
   "compilerOptions": {
     "types": ["node", "bun"],
     "paths": {
-      "@/*": ["./src/*"],
       "@ponder/client": ["../client/src"],
       "@ponder/utils": ["../utils/src"]
     }

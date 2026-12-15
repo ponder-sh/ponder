@@ -32,10 +32,6 @@
     ],
 
     // Skip type checking for node modules
-    "skipLibCheck": true,
-
-    // File path alias support
-    "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    "skipLibCheck": true
   }
 }

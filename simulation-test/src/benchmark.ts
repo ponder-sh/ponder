@@ -1,7 +1,7 @@
-import { start } from "@ponder/bin/commands/start.js";
 import { Command } from "commander";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { start } from "../../packages/core/src/bin/commands/start.js";
 
 let db = drizzle(process.env.DATABASE_URL!, { casing: "snake_case" });
 
@@ -12,7 +12,7 @@ const APP_DIR = `./apps/${APP_ID}`;
 const UUID = process.env.UUID ?? crypto.randomUUID();
 
 if (APP_ID === undefined) {
-  throw new Error("App ID is required. Example: 'pnpm benchmark [app id]'");
+  throw new Error("App ID is required. Example: 'bun run benchmark [app id]'");
 }
 
 // 1. Create database
