@@ -10,8 +10,6 @@
   },
   "scripts": {
     "build": "tsx build.ts",
-    "test": "vitest",
-    "test:typecheck": "vitest --typecheck.only",
     "typecheck": "tsc --noEmit"
   },
   "files": [
@@ -53,6 +51,7 @@
   "devDependencies": {
     "@ponder/client": "0.18.9",
     "@tanstack/react-query": "5.12.2",
+    "@types/bun": "1.4.4",
     "@types/node": "22.20.1",
     "@types/react": "18.2.37",
     "chokidar": "4.0.3",
@@ -60,7 +59,6 @@
     "picocolors": "1.1.1",
     "react": "18.2.0",
     "rimraf": "5.0.5",
-    "tsx": "4.19.2",
-    "vitest": "5.0.2"
+    "tsx": "4.19.2"
   }
 }
