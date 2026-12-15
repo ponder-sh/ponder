@@ -9,8 +9,7 @@ If you want to contribute, but aren't sure where to start, reach out in Ponder's
 This guide is intended to help you get started with contributing. By following these steps, you will understand the development process and workflow.
 
 - [Fork the repository](#fork-the-repository)
-- [Install Node.js and pnpm](#install-nodejs-and-pnpm)
-- [Install Foundry](#install-foundry)
+- [Install Node.js and Bun](#install-nodejs-and-bun)
 - [Install dependencies](#install-dependencies)
 - [Build packages](#build-packages)
 - [Run the test suite](#run-the-test-suite)
@@ -39,35 +38,21 @@ gh repo fork ponder-sh/ponder --clone
   <a href="#get-started">&uarr; back to top</a></b>
 </div>
 
-## Install Node.js and pnpm
+## Install Node.js and Bun
 
-Ponder uses [pnpm workspaces](https://pnpm.io/workspaces) to manage multiple projects. You need to install **Node.js v22 or higher** and **pnpm v12 or higher**.
+Ponder uses [Bun workspaces](https://bun.com/docs/pm/workspaces) to manage multiple projects. You need to install **Node.js v22 or higher** and **Bun v1.4.4 or higher**.
 
-You can run the following commands in your terminal to check your local Node.js and pnpm versions:
+You can run the following commands in your terminal to check your local Node.js and Bun versions:
 
 ```bash
 node -v
-pnpm -v
+bun -v
 ```
 
-If the versions are not correct or you don't have Node.js or pnpm installed, download and follow their setup instructions:
+If the versions are not correct or you don't have Node.js or bun installed, download and follow their setup instructions:
 
 - Install Node.js using [nvm](https://github.com/nvm-sh/nvm), [fnm](https://github.com/Schniz/fnm), or from the [official website](https://nodejs.org)
-- Install [pnpm](https://pnpm.io/installation)
-
-<div align="right">
-  <a href="#get-started">&uarr; back to top</a></b>
-</div>
-
-## Install Foundry
-
-Ponder uses [Foundry](https://getfoundry.sh/) for testing. The test suite uses local [Anvil](https://github.com/foundry-rs/foundry/tree/master/anvil) instances via [Anvil.js](https://github.com/wevm/anvil.js) to run isolated, concurrent tests against forks of Ethereum mainnet.
-
-Install Foundry (and Anvil) using the following command:
-
-```bash
-curl -L https://foundry.paradigm.xyz | bash
-```
+- Install [Bun](https://bun.com/docs/installation)
 
 <div align="right">
   <a href="#get-started">&uarr; back to top</a></b>
@@ -78,7 +63,7 @@ curl -L https://foundry.paradigm.xyz | bash
 In the root directory, run the following command to install the project's dependencies:
 
 ```bash
-pnpm install
+bun install
 ```
 
 <div align="right">
@@ -90,10 +75,10 @@ pnpm install
 In the root directory, run the build command:
 
 ```bash
-pnpm build
+bun run build
 ```
 
-After the build completes, pnpm links packages across the project for development. This means that if you run any of the projects in the `examples/` directory, they will use the local version of `ponder`.
+After the build completes, Bun links packages across the project for development. This means that if you run any of the projects in the `examples/` directory, they will use the local version of `ponder`.
 
 <div align="right">
   <a href="#get-started">&uarr; back to top</a></b>
@@ -101,33 +86,31 @@ After the build completes, pnpm links packages across the project for developmen
 
 ## Run the test suite
 
-### Running tests
+Ponder has two kinds of tests:
 
-The test suite uses [vitest](https://vitest.dev/guide) in concurrent mode as a test runner.
+- **Unit tests** cover discrete, usually pure and synchronous logic, such as checkpoint encoding, interval math, and filter matching. They use [`bun test`](https://bun.com/docs/test) and need no database, RPC, or network access.
+- **Simulation tests** cover behavior across modules, such as sync, indexing, reorgs, and crash recovery, with a deterministic simulation. See [`simulation-test`](../simulation-test/README.md).
 
-Herea are some commands to get you started.
+### Running unit tests
 
 ```bash
-# Run all tests in watch mode
-pnpm test
+# Run the `ponder` unit tests, as CI does
+bun --filter ponder test
 
 # Run a single test file
-pnpm test /path/to/file.test.ts
+bun --filter ponder test src/utils/interval.test.ts
+
+# Typecheck, including the type-level tests (`*.test-d.ts`)
+bun --filter ponder typecheck
 ```
 
-When adding new features or fixing bugs, it's important to add test cases to cover any new or updated behavior.
+### Writing unit tests
 
-### Run tests against Postgres
+When adding new features or fixing bugs, add test cases that cover the new or updated behavior.
 
-By default, the test suite runs against in-memory PGlite databases which mimic Ponder development environments. Unless you are specifically testing Postgres behavior, you don't need to run tests against Postgres locally and can instead rely on CI to catch any regressions.
-
-To run the test suite against Postgres, set the `DATABASE_URL` env var in `packages/core/.env.local`.
-
-```bash
-DATABASE_URL=postgres://{username}@localhost:5432/{username}
-```
-
-Any test-friendly Postgres server will do. MacOS users can download [Postgres.app](https://postgresapp.com/documentation/), a simple way to get a Postgres server running on your local machine.
+- Prefer [inline snapshots](https://bun.com/docs/test/snapshots) (`toMatchInlineSnapshot()`) over hand-written expected values. Run the test with `-u` to fill them in, then review the result.
+- Don't add unit tests that need Anvil, Postgres, PGlite, the network, or a running Ponder app. Extend the simulation instead.
+- Shared fixtures live in `packages/core/src/_test/`.
 
 <div align="right">
   <a href="#get-started">&uarr; back to top</a></b>
@@ -140,7 +123,7 @@ Ponder uses [Vocs](https://vocs.dev) and Markdown for the documentation website 
 ```bash
 cd docs
 
-pnpm dev
+bun run dev
 ```
 
 <div align="right">
@@ -169,7 +152,7 @@ Ponder is still in alpha, so all changes should be marked as a patch.
 ### Changesets workflow
 
 1. Write a PR that includes a public API change or bug fix.
-2. Create a changeset using `pnpm changeset`. The changesets CLI will ask you which package is affected (`ponder` or `create-ponder`) and if the change is a patch, minor, or major release.
+2. Create a changeset using `bun changeset`. The changesets CLI will ask you which package is affected (`ponder` or `create-ponder`) and if the change is a patch, minor, or major release.
 3. The changesets CLI will generate a Markdown file in `.changeset/` that includes the details you provided. Commit this file to your PR branch (e.g. `git commit -m "chore: changeset"`).
 4. When you push this commit to remote, a GitHub bot will detect the changeset and add a comment to your PR with a preview of the changelog.
 5. Merge your PR. The changesets Github Action workflow will open (or update) a PR with the title `"chore: version packages"`. The changes in your PR **will not be released** until this PR is merged.
