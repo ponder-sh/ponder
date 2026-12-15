@@ -27,7 +27,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc --project tsconfig.build.json && bun ./copyTemplates.ts",
     "test": "bun test --parallel",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "cac": "6.7.14",

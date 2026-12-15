@@ -33,7 +33,7 @@
     "build": "rm -rf dist && tsc --project tsconfig.build.json",
     "test": "bun test --parallel --path-ignore-patterns='src/_test/**'",
     "test:rpc": "bun test --parallel src/_test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "peerDependencies": {
     "typescript": ">=5.4.0",
