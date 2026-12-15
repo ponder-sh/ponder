@@ -5,35 +5,32 @@
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "typings": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.tsbuildinfo",
     "src/**/*.ts",
     "!src/**/*.test.ts",
+    "!src/**/*.test-d.ts",
     "!src/**/*.bench.ts",
-    "!src/**/_test/**/*",
+    "!src/_test/**/*",
+    "CHANGELOG.md",
     "README.md",
-    "tsconfig.json",
     "LICENSE"
   ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/ponder-sh/ponder",
     "directory": "packages/utils"
   },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.cjs"
-    }
-  },
   "scripts": {
-    "build": "tsup",
+    "build": "rm -rf dist && tsc --project tsconfig.build.json",
     "test": "bun test --parallel --path-ignore-patterns='src/_test/**'",
     "test:rpc": "bun test --parallel src/_test",
     "typecheck": "tsc --noEmit"
@@ -51,7 +48,6 @@
     "@types/bun": "1.4.4",
     "@types/node": "22.20.1",
     "abitype": "1.2.3",
-    "dotenv": "16.4.5",
-    "tsup": "8.0.1"
+    "dotenv": "16.4.5"
   }
 }

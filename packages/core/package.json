@@ -12,33 +12,30 @@
   "files": [
     "dist",
     "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/**/*.test-d.ts",
+    "!src/**/*.bench.ts",
     "!src/_test/**/*",
-    "!**/*.test.ts",
-    "!**/*.bench.ts",
-    "!**/*.test-d.ts",
-    "!**/*.tsbuildinfo",
     "CHANGELOG.md",
     "README.md",
-    "tsconfig.json",
     "LICENSE"
   ],
   "bin": {
-    "ponder": "./dist/esm/bin/ponder.js"
+    "ponder": "./dist/bin/ponder.js"
   },
-  "module": "./dist/esm/index.js",
-  "types": "./dist/types/index.d.ts",
-  "typings": "./dist/types/index.d.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/types/index.d.ts",
-      "import": "./dist/esm/index.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./virtual": {
       "types": "./src/types.d.ts"
     }
   },
   "scripts": {
-    "build": "tsx build.ts",
+    "build": "rm -rf dist && tsc --project tsconfig.build.json && cp -r src/sync-store/sql dist/sync-store/sql",
     "test": "bun test --parallel",
     "typecheck": "tsc --noEmit"
   },
@@ -94,11 +91,7 @@
     "@types/pg-copy-streams": "1.2.5",
     "@types/semver": "7.5.8",
     "@types/ws": "8.18.1",
-    "chokidar": "4.0.3",
-    "execa": "8.0.1",
-    "mitata": "1.0.34",
-    "rimraf": "5.0.5",
-    "tsx": "4.19.2"
+    "mitata": "1.0.34"
   },
   "engines": {
     "node": ">=22.12"
