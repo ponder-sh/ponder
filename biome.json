@@ -6,7 +6,6 @@
       "**",
       "!**/node_modules",
       "!**/CHANGELOG.md",
-      "!**/generated.ts",
       "!**/dist",
       "!**/.next",
       "!**/generated",
@@ -14,8 +13,7 @@
       "!**/out",
       "!**/.ponder",
       "!**/docs/",
-      "!**/benchmarks/apps/subgraph-*",
-      "!**/pnpm-lock.yaml",
+      "!**/bun.lock",
       "!**/*.sol",
       "!**/tsconfig.base.json"
     ]
