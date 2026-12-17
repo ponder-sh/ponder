@@ -179,7 +179,7 @@ function _decodeAbiParameter(
 
     const hasUnnamedChild =
       components.length === 0 ||
-      components.some((component) => component.name === undefined);
+      components.some((component) => !component.name);
 
     const value: any = hasUnnamedChild ? [] : {};
 
