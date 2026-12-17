@@ -1,37 +1,19 @@
 {
-  "seed": "live",
+  "seed": "scenario-err-record-not-found",
+  "duration": 120000,
+  "mineUntil": 20000,
   "startTime": 1735689600000,
-  "duration": 30000,
   "chains": [
     {
       "id": 1,
       "name": "mainnet",
-      "blockTime": 0.02,
-      "genesisTimestamp": 1735689598,
-      "historicalBlocks": 100,
-      "activity": [5, 10, 15],
+      "blockTime": 2,
+      "phase": 0.0,
+      "historicalBlocks": 20,
+      "activity": [4, 6, 8],
       "reorgRate": 0,
       "maxReorgDepth": 0,
-      "reorgWindow": 180,
-      "pollingInterval": 100,
-      "subscribe": false,
-      "rpcs": [
-        {
-          "latency": {
-            "min": 0,
-            "max": 0
-          },
-          "latencyPerResult": 0,
-          "errorRate": 0,
-          "getLogs": {
-            "suggestsRange": false
-          },
-          "lag": 0,
-          "blockReceipts": true,
-          "dropRate": 0,
-          "disconnectRate": 0
-        }
-      ]
+      "reorgWindow": 10
     }
   ],
   "apps": [
@@ -39,10 +21,6 @@
       "id": "app0",
       "ordering": "omnichain",
       "chains": ["mainnet"],
-      "cacheRpcRequests": {
-        "mainnet": true
-      },
-      "ethGetLogsBlockRange": {},
       "contracts": [
         {
           "name": "Token",
@@ -50,13 +28,14 @@
           "events": ["Transfer", "Approval"],
           "chains": {
             "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
               "filter": "none",
               "includeTransactionReceipts": false,
-              "includeCallTraces": false,
-              "address": {
-                "kind": "list",
-                "tokens": [0, 1, 2]
-              }
+              "includeCallTraces": false
             }
           },
           "functions": [],
@@ -68,13 +47,14 @@
           "events": ["PoolCreated"],
           "chains": {
             "mainnet": {
-              "filter": "none",
-              "includeTransactionReceipts": false,
-              "includeCallTraces": false,
+              "startBlock": 0,
               "address": {
                 "kind": "single",
                 "token": 0
-              }
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
             }
           },
           "functions": [],
@@ -83,17 +63,18 @@
         {
           "name": "Pool",
           "kind": "pool",
-          "events": ["Swap", "Sync"],
+          "events": ["Swap"],
           "chains": {
             "mainnet": {
-              "filter": "none",
-              "includeTransactionReceipts": false,
-              "includeCallTraces": false,
+              "startBlock": 0,
               "address": {
                 "kind": "factory",
                 "event": "PoolCreated",
                 "filterAddress": true
-              }
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
             }
           },
           "functions": [],
@@ -106,27 +87,24 @@
         "dbRate": 0.5,
         "clientRate": 0,
         "fieldRate": 0.3,
-        "sql": false
+        "sql": false,
+        "skipRate": 0
       }
     }
   ],
   "runs": [
     {
       "app": 0,
-      "stopAt": 30000,
-      "stop": "graceful"
+      "stopAt": 120000,
+      "stop": "graceful",
+      "expectError": true
     }
   ],
-  "database": {
-    "poolMax": 30,
-    "transactionErrorRate": 0,
-    "latency": {
-      "min": 0,
-      "max": 0
+  "faults": [
+    {
+      "kind": "indexing",
+      "error": "record-not-found",
+      "event": "Token:Transfer"
     }
-  },
-  "scheduler": {
-    "jumpRate": 0,
-    "jumps": [1]
-  }
+  ]
 }

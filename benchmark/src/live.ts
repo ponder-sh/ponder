@@ -20,8 +20,7 @@ import {
  * Usage: `bun run live [plan file]`
  */
 const planFile =
-  process.argv[2] ??
-  path.join(import.meta.dirname, "../../simulation-test/plans/live.json");
+  process.argv[2] ?? path.join(import.meta.dirname, "../plans/live.json");
 const plan = readPlan(planFile);
 const app = plan.apps[0]!;
 const chainPlan = plan.chains[0]!;

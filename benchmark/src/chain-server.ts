@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import type { Plan } from "../../simulation-test/src/plan.js";
 import { serveChains } from "../../simulation-test/src/serve.js";
+import { readPlan } from "./harness.js";
 
 /**
  * Serve the chains of a plan in real time, until killed.
@@ -9,7 +8,7 @@ import { serveChains } from "../../simulation-test/src/serve.js";
  */
 const [planFile, port] = process.argv.slice(2);
 
-const plan = JSON.parse(readFileSync(planFile!, "utf8")) as Plan;
+const plan = readPlan(planFile!);
 const served = serveChains({ plan, port: Number(port) });
 
 process.on("SIGTERM", () => {

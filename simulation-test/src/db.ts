@@ -2,7 +2,7 @@ import { Effect, Exit, Semaphore, Stream } from "effect";
 import type { DbTransports } from "../../packages/core/src/database/db.js";
 import type { DbTransport } from "../../packages/core/src/database/transport.js";
 import { NonRetryableUserError } from "../../packages/core/src/internal/errors.js";
-import type { Plan } from "./plan.js";
+import type { DbFault, Plan } from "./plan.js";
 import { Rng } from "./random.js";
 import type { SimScheduler } from "./scheduler.js";
 
@@ -114,13 +114,20 @@ export const makeSimDb = ({
   plan,
   scheduler,
   gate,
+  isReady = () => false,
+  onFault,
 }: {
   plan: Plan;
   scheduler: SimScheduler;
   gate: DbGate;
+  /** Whether the app is ready, for `afterReady` faults. */
+  isReady?: () => boolean;
+  /** Called whenever a DB fault triggers. */
+  onFault?: (fault: DbFault) => void;
 }) => {
-  const rng = new Rng(plan.seed, "database");
+  const rng = new Rng(plan.database.seed, "database");
   const { latency, transactionErrorRate } = plan.database;
+  const dbFaults = plan.faults.filter((f) => f.kind === "db");
   const stats: DbStats = {
     statements: 0,
     transactions: 0,
@@ -129,13 +136,35 @@ export const makeSimDb = ({
 
   /** The app was killed: its statements fail without retries. */
   let isKilled = false;
-  const killed = Effect.suspend(() =>
-    isKilled
-      ? Effect.fail(
+
+  const checkFault = (role: Role) =>
+    Effect.suspend(() => {
+      if (isKilled) {
+        return Effect.fail(
           new NonRetryableUserError("Process killed by the simulation"),
-        )
-      : Effect.void,
-  );
+        );
+      }
+      for (const fault of dbFaults) {
+        if (fault.error === "unreachable") {
+          onFault?.(fault);
+          return Effect.fail(
+            new Error(
+              fault.message ??
+                "connect ECONNREFUSED 127.0.0.1:5432 (injected by the simulation)",
+            ),
+          );
+        }
+        if (
+          fault.error === "permanent-error" &&
+          (fault.role === undefined || fault.role === role) &&
+          (fault.afterReady !== true || isReady())
+        ) {
+          onFault?.(fault);
+          return Effect.fail(new Error(fault.message ?? "Permanent DB error"));
+        }
+      }
+      return Effect.void;
+    });
 
   const sleep = Effect.suspend(() =>
     Effect.sleep(rng.int(latency.min, latency.max)),
@@ -160,13 +189,14 @@ export const makeSimDb = ({
   ): T => {
     const connect = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       pool === undefined ? effect : pool.withPermit(effect);
+    const guard = checkFault(role);
 
     return {
       ...transport,
       query: (build) =>
         connect(
           Effect.gen(function* () {
-            yield* killed;
+            yield* guard;
             stats.statements++;
             const result = yield* scheduler.io(
               gate.run(transport.query(build)),
@@ -178,7 +208,7 @@ export const makeSimDb = ({
       copy: (target, text) =>
         connect(
           Effect.andThen(
-            killed,
+            guard,
             scheduler
               .io(gate.run(transport.copy(target, text)))
               .pipe(Effect.tap(() => sleep)),
@@ -190,7 +220,7 @@ export const makeSimDb = ({
       ) =>
         connect(
           Effect.gen(function* () {
-            yield* killed;
+            yield* guard;
             stats.transactions++;
             const began = Promise.withResolvers<DbTransport<any>>();
             const done = Promise.withResolvers<Exit.Exit<A, E>>();

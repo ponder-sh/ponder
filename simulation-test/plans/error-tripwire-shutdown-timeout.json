@@ -1,0 +1,110 @@
+{
+  "seed": "scenario-tw-shutdown-timeout",
+  "duration": 120000,
+  "mineUntil": 15000,
+  "startTime": 1735689600000,
+  "chains": [
+    {
+      "id": 1,
+      "name": "mainnet",
+      "blockTime": 2,
+      "phase": 0.0,
+      "historicalBlocks": 15,
+      "activity": [4, 6, 8],
+      "reorgRate": 0,
+      "maxReorgDepth": 0,
+      "reorgWindow": 10
+    }
+  ],
+  "apps": [
+    {
+      "id": "app0",
+      "ordering": "omnichain",
+      "chains": ["mainnet"],
+      "contracts": [
+        {
+          "name": "Token",
+          "kind": "token",
+          "events": ["Transfer", "Approval"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        },
+        {
+          "name": "Factory",
+          "kind": "factory",
+          "events": ["PoolCreated"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        },
+        {
+          "name": "Pool",
+          "kind": "pool",
+          "events": ["Swap"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "factory",
+                "event": "PoolCreated",
+                "filterAddress": true
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        }
+      ],
+      "accounts": [],
+      "blocks": [],
+      "indexing": {
+        "dbRate": 0.2,
+        "clientRate": 0,
+        "fieldRate": 0.2,
+        "sql": false,
+        "skipRate": 0
+      }
+    }
+  ],
+  "runs": [
+    {
+      "app": 0,
+      "stopAt": 80000,
+      "stop": "graceful",
+      "expectShutdownTimeout": true
+    }
+  ],
+  "faults": [
+    {
+      "kind": "tripwire",
+      "site": "shutdown.unlock",
+      "action": "hang"
+    }
+  ]
+}

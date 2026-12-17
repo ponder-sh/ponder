@@ -1,0 +1,143 @@
+{
+  "seed": "scenario-err-rpc-backfill-500",
+  "duration": 240000,
+  "mineUntil": 20000,
+  "startTime": 1735689600000,
+  "chains": [
+    {
+      "id": 1,
+      "name": "mainnet",
+      "blockTime": 2,
+      "phase": 0.0,
+      "historicalBlocks": 15,
+      "activity": [4, 6, 8],
+      "reorgRate": 0,
+      "maxReorgDepth": 0,
+      "reorgWindow": 10
+    }
+  ],
+  "apps": [
+    {
+      "id": "app0",
+      "ordering": "omnichain",
+      "chains": ["mainnet"],
+      "contracts": [
+        {
+          "name": "Token",
+          "kind": "token",
+          "events": ["Transfer", "Approval"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        },
+        {
+          "name": "Factory",
+          "kind": "factory",
+          "events": ["PoolCreated"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        },
+        {
+          "name": "Pool",
+          "kind": "pool",
+          "events": ["Swap"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "factory",
+                "event": "PoolCreated",
+                "filterAddress": true
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        }
+      ],
+      "accounts": [],
+      "blocks": [],
+      "indexing": {
+        "dbRate": 0.2,
+        "clientRate": 0,
+        "fieldRate": 0.3,
+        "sql": false,
+        "skipRate": 0
+      }
+    }
+  ],
+  "runs": [
+    {
+      "app": 0,
+      "stopAt": 240000,
+      "stop": "graceful",
+      "expectError": true
+    }
+  ],
+  "faults": [
+    {
+      "kind": "rpc",
+      "error": "http-error",
+      "status": 500,
+      "body": "Internal Server Error",
+      "method": "eth_getLogs"
+    }
+  ],
+  "transport": {
+    "chains": {
+      "mainnet": {
+        "pollingInterval": 2000,
+        "subscribe": false,
+        "cacheRpcRequests": false,
+        "ethGetLogsBlockRange": null,
+        "rpcs": [
+          {
+            "latency": {
+              "min": 43,
+              "max": 96
+            },
+            "latencyPerResult": 1,
+            "errorRate": 0,
+            "rateLimit": null,
+            "getLogs": {
+              "maxBlocks": 15,
+              "maxLogs": 100,
+              "suggestsRange": true
+            },
+            "lag": 0,
+            "blockReceipts": true,
+            "dropRate": 0,
+            "disconnectRate": 0,
+            "outages": []
+          }
+        ]
+      }
+    }
+  }
+}

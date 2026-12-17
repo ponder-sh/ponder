@@ -16,7 +16,7 @@ import {
   buildOptions,
   Options,
 } from "../../packages/core/src/internal/options.js";
-import type { Plan } from "../../simulation-test/src/plan.js";
+import { makePlan } from "../../simulation-test/src/plan.js";
 import type { Stats } from "../../simulation-test/src/serve.js";
 
 export const version = (
@@ -126,7 +126,10 @@ export const runPonder = ({
 
 /** Read the plan in `file`. */
 export const readPlan = (file: string) =>
-  JSON.parse(readFileSync(file, "utf8")) as Plan;
+  makePlan(
+    path.basename(file, ".json"),
+    JSON.parse(readFileSync(file, "utf8")),
+  );
 
 /**
  * Serve the chains of the plan in `planFile` in a child process, so that it

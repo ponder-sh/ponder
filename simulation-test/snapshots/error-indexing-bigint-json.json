@@ -1,0 +1,124 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=0",
+        "BigIntSerializationError: JSON.stringify cannot serialize BigInt.",
+        "",
+        "Hint:",
+        "  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
+        "Event arguments:",
+        "  from    0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  to      0x12e5fe9e0d6555284933d39bd7b360bd6ab1d787",
+        "  value   937377000000000000",
+        "Log:",
+        "  index     0",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0xa279ec6ceeba56afbc71b291ecad7231ea460528f8ec084a12e1a8005966c5bc",
+        "  from   0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  to     0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Block:",
+        "  hash        0xef7167a5e2ca62bbcf60cfc2c4819910aedfe2e26f9933a31b6963e42d206c6e",
+        "  number      0",
+        "  timestamp   1735689560"
+      ],
+      "run": 0
+    },
+    {
+      "pretty": [
+        "ERROR unhandledRejection",
+        "BigIntSerializationError: JSON.stringify cannot serialize BigInt.",
+        "",
+        "Hint:",
+        "  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
+        "Event arguments:",
+        "  from    0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  to      0x12e5fe9e0d6555284933d39bd7b360bd6ab1d787",
+        "  value   937377000000000000",
+        "Log:",
+        "  index     0",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0xa279ec6ceeba56afbc71b291ecad7231ea460528f8ec084a12e1a8005966c5bc",
+        "  from   0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  to     0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Block:",
+        "  hash        0xef7167a5e2ca62bbcf60cfc2c4819910aedfe2e26f9933a31b6963e42d206c6e",
+        "  number      0",
+        "  timestamp   1735689560"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 1,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "endpoint": "/health"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {},
+      "level": "error",
+      "msg": "unhandledRejection",
+      "run": 0
+    }
+  ],
+  "status": {
+    "metrics": {}
+  },
+  "tables": {
+    "app0": {
+      "factory_pool_created": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "pool_swap": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_checkpoint": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_client": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_composite": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_entity": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_approval": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_transfer": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    }
+  }
+}

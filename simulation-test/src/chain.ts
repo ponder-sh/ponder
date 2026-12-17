@@ -9,7 +9,7 @@ import {
   toHex,
   zeroAddress,
 } from "viem";
-import type { ChainPlan } from "./plan.js";
+import { type ChainPlan, getBlockTime } from "./plan.js";
 import { Rng } from "./random.js";
 import {
   DEAD,
@@ -124,11 +124,23 @@ export class SimChain {
   private forkCount = 0;
   reorgCount = 0;
 
-  constructor(plan: ChainPlan, seed: string) {
+  constructor(
+    plan: ChainPlan,
+    seed: string,
+    readonly startTime: number,
+    canonical?: SimBlock[],
+  ) {
     this.plan = plan;
     this.seed = seed;
     this.tokens = getTokens(plan.id);
     this.factory = getFactory(plan.id);
+
+    if (canonical !== undefined) {
+      for (const block of canonical) {
+        this.push({ ...block, minedAt: startTime, replacedAt: undefined });
+      }
+      return;
+    }
 
     for (let n = 0; n < plan.historicalBlocks; n++) {
       this.push(this.generate(n, 0, this.time(n)));
@@ -137,9 +149,7 @@ export class SimChain {
 
   /** The time (unix ms) when block `number` is mined. */
   time(number: number) {
-    return Math.round(
-      (this.plan.genesisTimestamp + number * this.plan.blockTime) * 1000,
-    );
+    return getBlockTime(this.plan, this.startTime, number);
   }
 
   /**

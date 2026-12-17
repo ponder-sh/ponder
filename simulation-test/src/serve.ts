@@ -15,7 +15,9 @@ export const getUrls = (plan: Plan, port: number) =>
   Object.fromEntries(
     plan.chains.map((chain) => [
       chain.name,
-      chain.rpcs.map((_, i) => `http://localhost:${port}/${chain.name}/${i}`),
+      plan.transport.chains[chain.name]!.rpcs.map(
+        (_, i) => `http://localhost:${port}/${chain.name}/${i}`,
+      ),
     ]),
   );
 
@@ -31,8 +33,8 @@ export type Stats = {
  * Serve the chains of `plan` over HTTP JSON-RPC, in real time instead of
  * virtual time, for an app that runs outside the simulation.
  *
- * Each chain is moved in time so that its last historical block is now, and
- * mines block `n` at `chain.time(n)` on the wall clock. Each provider of a
+ * The chains start now instead of at `plan.startTime`, and mine block `n` at
+ * `chain.time(n)` on the wall clock. Each provider of a
  * chain is served at `/<chain name>/<index>`, with the latency, limits, and
  * faults of its plan, and `/stats` returns {@link Stats}. `plan.startTime`,
  * `plan.duration`, and `plan.runs` are not used: the chains mine until
@@ -40,28 +42,18 @@ export type Stats = {
  */
 export const serveChains = ({ plan, port }: { plan: Plan; port: number }) => {
   const now = Date.now();
-  const chains = plan.chains.map((chainPlan) => {
-    const lastHistorical =
-      chainPlan.genesisTimestamp +
-      (chainPlan.historicalBlocks - 1) * chainPlan.blockTime;
-    return new SimChain(
-      {
-        ...chainPlan,
-        genesisTimestamp:
-          chainPlan.genesisTimestamp + Math.floor(now / 1_000 - lastHistorical),
-      },
-      plan.seed,
-    );
-  });
+  const chains = plan.chains.map(
+    (chainPlan) => new SimChain(chainPlan, plan.seed, now),
+  );
   const providers = new Map(
     chains.map((chain) => [
       chain.plan.name,
-      chain.plan.rpcs.map((rpcPlan, j) =>
+      plan.transport.chains[chain.plan.name]!.rpcs.map((rpcPlan, j) =>
         makeSimRpc({
           chain,
           plan: rpcPlan,
           index: j,
-          rng: new Rng(plan.seed, `rpc:${chain.plan.id}:${j}`),
+          rng: new Rng(plan.transport.seed, `rpc:${chain.plan.id}:${j}`),
           startTime: now,
         }),
       ),

@@ -18,7 +18,7 @@ import {
 } from "../../packages/core/src/rpc/transport.js";
 import { WebSocketClosedError } from "../../packages/core/src/rpc/webSocket.js";
 import type { ChainView, Frame, SimBlock, SimChain, SimLog } from "./chain.js";
-import type { RpcPlan } from "./plan.js";
+import type { RpcFault, RpcPlan } from "./plan.js";
 import type { Rng } from "./random.js";
 import { multicall3Address, poolAbi, state, tokenAbi } from "./shared.js";
 
@@ -192,10 +192,10 @@ const filterLogs = (block: SimBlock, filter: LogFilter) => {
 };
 
 /** Allows at most `limit` requests in each window of one second. */
-const makeRateLimiter = (limit: number | undefined) => {
+const makeRateLimiter = (limit: number | null) => {
   const times: number[] = [];
   return (now: number) => {
-    if (limit === undefined) return true;
+    if (limit === null) return true;
     while (times.length > 0 && times[0]! <= now - 1_000) times.shift();
     if (times.length >= limit) return false;
     times.push(now);
@@ -222,6 +222,9 @@ export const makeSimRpc = ({
   index,
   rng,
   startTime,
+  faults = [],
+  isReady = () => false,
+  onFault,
 }: {
   chain: SimChain;
   plan: RpcPlan;
@@ -229,6 +232,12 @@ export const makeSimRpc = ({
   rng: Rng;
   /** The start of the simulation, for `plan.outages`. */
   startTime: number;
+  /** Faults of this provider. */
+  faults?: RpcFault[];
+  /** Whether the app is ready, for `afterReady` faults. */
+  isReady?: () => boolean;
+  /** Called whenever a fault from `faults` triggers. */
+  onFault?: (fault: RpcFault) => void;
 }) => {
   const hostname = `sim-${chain.plan.name}-${index}`;
   const isAllowed = makeRateLimiter(plan.rateLimit);
@@ -246,8 +255,14 @@ export const makeSimRpc = ({
   const handle = (view: ChainView, body: RequestBody): unknown => {
     const params = (body.params ?? []) as any[];
     switch (body.method) {
-      case "eth_chainId":
+      case "eth_chainId": {
+        const wrongChainId = faults.find((f) => f.error === "wrong-chain-id");
+        if (wrongChainId !== undefined) {
+          onFault?.(wrongChainId);
+          return numberToHex(wrongChainId.chainId ?? 0);
+        }
         return numberToHex(chain.plan.id);
+      }
       case "eth_getBlockByNumber": {
         const block = view.resolve(params[0]);
         return block ? formatBlock(block, params[1] === true) : null;
@@ -433,7 +448,7 @@ export const makeSimRpc = ({
       );
     };
 
-    if (maxBlocks !== undefined && to - from + 1 > maxBlocks) {
+    if (maxBlocks !== null && to - from + 1 > maxBlocks) {
       throw tooLarge(from + maxBlocks - 1);
     }
 
@@ -441,7 +456,7 @@ export const makeSimRpc = ({
     for (let n = from; n <= to; n++) {
       const blockLogs = filterLogs(view.block(n)!, filter);
       if (
-        maxLogs !== undefined &&
+        maxLogs !== null &&
         logs.length + blockLogs.length > maxLogs &&
         n > from
       ) {
@@ -546,6 +561,46 @@ export const makeSimRpc = ({
 
         const total = latency();
         yield* sleep(Math.floor(total / 2));
+
+        const fault = faults.find(
+          (f) =>
+            f.error !== "wrong-chain-id" &&
+            (f.method === undefined || f.method === body.method) &&
+            (f.afterReady !== true || isReady()),
+        );
+        if (fault !== undefined) {
+          onFault?.(fault);
+          stats.errors++;
+          if (fault.error === "http-error") {
+            return yield* Effect.fail(
+              new RpcHttpError({
+                method: body.method,
+                hostname,
+                status: fault.status ?? 500,
+                body: fault.body ?? "Internal Server Error",
+              }),
+            );
+          }
+          if (fault.error === "rpc-error") {
+            return yield* Effect.fail(
+              new RpcResponseError({
+                method: body.method,
+                hostname,
+                code: fault.code ?? -32000,
+                details: fault.message ?? "RPC error",
+              }),
+            );
+          }
+          if (fault.error === "network-error") {
+            return yield* Effect.fail(
+              new RpcNetworkError({
+                method: body.method,
+                hostname,
+                cause: new Error(fault.message ?? "network error"),
+              }),
+            );
+          }
+        }
 
         const outage = plan.outages?.find(
           ({ from, to }) => start >= startTime + from && start < startTime + to,
@@ -664,6 +719,8 @@ export const makeSimRpc = ({
               yield* Queue.offer(outgoing, formatHeader(block));
             }
           });
+          // Note: The latest block may be mined but not yet seen by the provider.
+          Queue.offerUnsafe(incoming, chain.head);
           const fiber = yield* Effect.forkScoped(deliver);
           yield* Effect.addFinalizer(() => Fiber.interrupt(fiber));
 

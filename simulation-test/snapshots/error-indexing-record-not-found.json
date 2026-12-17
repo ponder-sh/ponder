@@ -1,0 +1,124 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=0",
+        "RecordNotFoundError: No existing record found in table 'sim_entity'",
+        "",
+        "db.update arguments:",
+        "  key   fault:missing-row",
+        "Event arguments:",
+        "  from    0x295888664a9fbeddab27ca165c9335b7929f4ee8",
+        "  to      0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  value   376446000000000000",
+        "Log:",
+        "  index     5",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0xda63c2c3e3a51ad93ccd4c914d17e199cfdf1c2f1bd8fcaa26baad04aebf52d5",
+        "  from   0xc6c7d9602309833b4b23b7869e61a814caf8df2f",
+        "  to     0x295888664a9fbeddab27ca165c9335b7929f4ee8",
+        "Block:",
+        "  hash        0xae559deef257da9cff8e046133dc57d68c0396c254be3706d87b7efec9ecd239",
+        "  number      0",
+        "  timestamp   1735689560"
+      ],
+      "run": 0
+    },
+    {
+      "pretty": [
+        "ERROR unhandledRejection",
+        "RecordNotFoundError: No existing record found in table 'sim_entity'",
+        "",
+        "db.update arguments:",
+        "  key   fault:missing-row",
+        "Event arguments:",
+        "  from    0x295888664a9fbeddab27ca165c9335b7929f4ee8",
+        "  to      0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  value   376446000000000000",
+        "Log:",
+        "  index     5",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0xda63c2c3e3a51ad93ccd4c914d17e199cfdf1c2f1bd8fcaa26baad04aebf52d5",
+        "  from   0xc6c7d9602309833b4b23b7869e61a814caf8df2f",
+        "  to     0x295888664a9fbeddab27ca165c9335b7929f4ee8",
+        "Block:",
+        "  hash        0xae559deef257da9cff8e046133dc57d68c0396c254be3706d87b7efec9ecd239",
+        "  number      0",
+        "  timestamp   1735689560"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 1,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "endpoint": "/health"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {},
+      "level": "error",
+      "msg": "unhandledRejection",
+      "run": 0
+    }
+  ],
+  "status": {
+    "metrics": {}
+  },
+  "tables": {
+    "app0": {
+      "factory_pool_created": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "pool_swap": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_checkpoint": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_client": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_composite": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_entity": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_approval": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_transfer": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    }
+  }
+}

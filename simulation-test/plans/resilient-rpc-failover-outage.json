@@ -1,0 +1,163 @@
+{
+  "seed": "scenario-resilient-failover",
+  "duration": 240000,
+  "mineUntil": 36000,
+  "startTime": 1735689600000,
+  "chains": [
+    {
+      "id": 1,
+      "name": "mainnet",
+      "blockTime": 2,
+      "phase": 0.0,
+      "historicalBlocks": 20,
+      "activity": [4, 6, 8],
+      "reorgRate": 0.1,
+      "maxReorgDepth": 2,
+      "reorgWindow": 10
+    }
+  ],
+  "apps": [
+    {
+      "id": "app0",
+      "ordering": "omnichain",
+      "chains": ["mainnet"],
+      "contracts": [
+        {
+          "name": "Token",
+          "kind": "token",
+          "events": ["Transfer", "Approval"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        },
+        {
+          "name": "Factory",
+          "kind": "factory",
+          "events": ["PoolCreated"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        },
+        {
+          "name": "Pool",
+          "kind": "pool",
+          "events": ["Swap"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "factory",
+                "event": "PoolCreated",
+                "filterAddress": true
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        }
+      ],
+      "accounts": [],
+      "blocks": [],
+      "indexing": {
+        "dbRate": 0.5,
+        "clientRate": 0,
+        "fieldRate": 0.2,
+        "sql": false,
+        "skipRate": 0
+      }
+    }
+  ],
+  "runs": [
+    {
+      "app": 0,
+      "stopAt": 10000,
+      "stop": "kill"
+    },
+    {
+      "app": 0,
+      "stopAt": 240000,
+      "stop": "graceful"
+    }
+  ],
+  "transport": {
+    "chains": {
+      "mainnet": {
+        "pollingInterval": 2000,
+        "subscribe": true,
+        "cacheRpcRequests": false,
+        "ethGetLogsBlockRange": null,
+        "rpcs": [
+          {
+            "latency": {
+              "min": 78,
+              "max": 134
+            },
+            "latencyPerResult": 0,
+            "errorRate": 0,
+            "outages": [
+              {
+                "from": 8000,
+                "to": 23000,
+                "errorRate": 1
+              }
+            ],
+            "rateLimit": null,
+            "getLogs": {
+              "maxBlocks": null,
+              "maxLogs": 25,
+              "suggestsRange": true
+            },
+            "lag": 0,
+            "blockReceipts": true,
+            "dropRate": 0,
+            "disconnectRate": 0
+          },
+          {
+            "latency": {
+              "min": 61,
+              "max": 186
+            },
+            "latencyPerResult": 1,
+            "errorRate": 0,
+            "rateLimit": null,
+            "getLogs": {
+              "maxBlocks": 15,
+              "maxLogs": null,
+              "suggestsRange": false
+            },
+            "lag": 0,
+            "blockReceipts": true,
+            "dropRate": 0,
+            "disconnectRate": 0,
+            "outages": []
+          }
+        ]
+      }
+    }
+  }
+}

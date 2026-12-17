@@ -1,38 +1,19 @@
 {
-  "seed": "backfill",
+  "seed": "scenario-tw-backfill-defect",
+  "duration": 120000,
+  "mineUntil": 20000,
   "startTime": 1735689600000,
-  "duration": 600000,
   "chains": [
     {
       "id": 1,
       "name": "mainnet",
       "blockTime": 2,
-      "genesisTimestamp": 1735669600,
-      "historicalBlocks": 10000,
-      "activity": [5, 10, 15],
+      "phase": 0.0,
+      "historicalBlocks": 20,
+      "activity": [4, 6, 8],
       "reorgRate": 0,
       "maxReorgDepth": 0,
-      "reorgWindow": 180,
-      "pollingInterval": 1000,
-      "subscribe": false,
-      "rpcs": [
-        {
-          "latency": {
-            "min": 20,
-            "max": 80
-          },
-          "latencyPerResult": 1,
-          "errorRate": 0,
-          "getLogs": {
-            "maxLogs": 10000,
-            "suggestsRange": true
-          },
-          "lag": 0,
-          "blockReceipts": true,
-          "dropRate": 0,
-          "disconnectRate": 0
-        }
-      ]
+      "reorgWindow": 10
     }
   ],
   "apps": [
@@ -40,10 +21,6 @@
       "id": "app0",
       "ordering": "omnichain",
       "chains": ["mainnet"],
-      "cacheRpcRequests": {
-        "mainnet": true
-      },
-      "ethGetLogsBlockRange": {},
       "contracts": [
         {
           "name": "Token",
@@ -51,13 +28,14 @@
           "events": ["Transfer", "Approval"],
           "chains": {
             "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
               "filter": "none",
               "includeTransactionReceipts": false,
-              "includeCallTraces": false,
-              "address": {
-                "kind": "list",
-                "tokens": [0, 1, 2]
-              }
+              "includeCallTraces": false
             }
           },
           "functions": [],
@@ -69,13 +47,14 @@
           "events": ["PoolCreated"],
           "chains": {
             "mainnet": {
-              "filter": "none",
-              "includeTransactionReceipts": false,
-              "includeCallTraces": false,
+              "startBlock": 0,
               "address": {
                 "kind": "single",
                 "token": 0
-              }
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
             }
           },
           "functions": [],
@@ -84,17 +63,18 @@
         {
           "name": "Pool",
           "kind": "pool",
-          "events": ["Swap", "Sync"],
+          "events": ["Swap"],
           "chains": {
             "mainnet": {
-              "filter": "none",
-              "includeTransactionReceipts": false,
-              "includeCallTraces": false,
+              "startBlock": 0,
               "address": {
                 "kind": "factory",
                 "event": "PoolCreated",
                 "filterAddress": true
-              }
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
             }
           },
           "functions": [],
@@ -106,28 +86,27 @@
       "indexing": {
         "dbRate": 0.5,
         "clientRate": 0,
-        "fieldRate": 0.3,
-        "sql": false
+        "fieldRate": 0.2,
+        "sql": false,
+        "skipRate": 0
       }
     }
   ],
   "runs": [
     {
       "app": 0,
-      "stopAt": 600000,
-      "stop": "graceful"
+      "stopAt": 120000,
+      "stop": "graceful",
+      "expectError": true
     }
   ],
-  "database": {
-    "poolMax": 30,
-    "transactionErrorRate": 0,
-    "latency": {
-      "min": 0,
-      "max": 0
+  "faults": [
+    {
+      "kind": "tripwire",
+      "site": "backfill.index_batch",
+      "action": "die",
+      "message": "Invariant violation during backfill batch",
+      "causeMessage": "Corrupted checkpoint ordering state"
     }
-  },
-  "scheduler": {
-    "jumpRate": 0,
-    "jumps": [1]
-  }
+  ]
 }

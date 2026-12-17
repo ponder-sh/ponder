@@ -1,0 +1,120 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=2",
+        "RawSqlError: relation \"definitely_nonexistent_table_xyz\" does not exist",
+        "",
+        "Event arguments:",
+        "  from    0x330043427c48fecad3d52de72292f04fc36c14d1",
+        "  to      0x964a7c7d3e79583d5d7eaa8a920508aeead87c44",
+        "  value   738739000000000000",
+        "Log:",
+        "  index     1",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0xb2f7aaee217a9f4a7e7f0ca80f3ded106b1a74a9163fbbd39c29dab70ed42b31",
+        "  from   0x330043427c48fecad3d52de72292f04fc36c14d1",
+        "  to     0x964a7c7d3e79583d5d7eaa8a920508aeead87c44",
+        "Block:",
+        "  hash        0x6a782817b93df2f256fd16e82cd7f4b7a64db95c4ed52c903d31f621a00d8034",
+        "  number      2",
+        "  timestamp   1735689564"
+      ],
+      "run": 0
+    },
+    {
+      "pretty": [
+        "ERROR unhandledRejection",
+        "RawSqlError: relation \"definitely_nonexistent_table_xyz\" does not exist",
+        "",
+        "Event arguments:",
+        "  from    0x330043427c48fecad3d52de72292f04fc36c14d1",
+        "  to      0x964a7c7d3e79583d5d7eaa8a920508aeead87c44",
+        "  value   738739000000000000",
+        "Log:",
+        "  index     1",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0xb2f7aaee217a9f4a7e7f0ca80f3ded106b1a74a9163fbbd39c29dab70ed42b31",
+        "  from   0x330043427c48fecad3d52de72292f04fc36c14d1",
+        "  to     0x964a7c7d3e79583d5d7eaa8a920508aeead87c44",
+        "Block:",
+        "  hash        0x6a782817b93df2f256fd16e82cd7f4b7a64db95c4ed52c903d31f621a00d8034",
+        "  number      2",
+        "  timestamp   1735689564"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 1,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "endpoint": "/health"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {},
+      "level": "error",
+      "msg": "unhandledRejection",
+      "run": 0
+    }
+  ],
+  "status": {
+    "metrics": {}
+  },
+  "tables": {
+    "app0": {
+      "factory_pool_created": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "pool_swap": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_checkpoint": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_client": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_composite": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_entity": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_approval": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_transfer": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    }
+  }
+}

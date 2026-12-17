@@ -1,0 +1,30 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Build failed stage=diagnostic",
+        "RetryableError: Failed to connect to JSON-RPC"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 75,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "stage": "diagnostic"
+      },
+      "level": "error",
+      "msg": "Build failed",
+      "run": 0
+    }
+  ],
+  "status": {},
+  "tables": {}
+}

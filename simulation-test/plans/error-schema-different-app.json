@@ -1,0 +1,99 @@
+{
+  "seed": "scenario-err-schema-different-app",
+  "duration": 180000,
+  "mineUntil": 16000,
+  "startTime": 1735689600000,
+  "chains": [
+    {
+      "id": 1,
+      "name": "mainnet",
+      "blockTime": 2,
+      "phase": 0.0,
+      "historicalBlocks": 15,
+      "activity": [4, 6, 8],
+      "reorgRate": 0,
+      "maxReorgDepth": 0,
+      "reorgWindow": 10
+    }
+  ],
+  "apps": [
+    {
+      "id": "app0",
+      "ordering": "omnichain",
+      "chains": ["mainnet"],
+      "contracts": [
+        {
+          "name": "Token",
+          "kind": "token",
+          "events": ["Transfer"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": { "kind": "single", "token": 0 },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        }
+      ],
+      "accounts": [],
+      "blocks": [],
+      "indexing": {
+        "dbRate": 0.5,
+        "clientRate": 0,
+        "fieldRate": 0.2,
+        "sql": false,
+        "skipRate": 0
+      }
+    },
+    {
+      "id": "app1",
+      "ordering": "omnichain",
+      "chains": ["mainnet"],
+      "contracts": [
+        {
+          "name": "Factory",
+          "kind": "factory",
+          "events": ["PoolCreated"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": { "kind": "single", "token": 0 },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        }
+      ],
+      "accounts": [],
+      "blocks": [],
+      "indexing": {
+        "dbRate": 0.5,
+        "clientRate": 0,
+        "fieldRate": 0.2,
+        "sql": false,
+        "skipRate": 0
+      }
+    }
+  ],
+  "runs": [
+    {
+      "app": 0,
+      "stopAt": 10000,
+      "stop": "graceful"
+    },
+    {
+      "app": 1,
+      "schema": "app0",
+      "stopAt": 180000,
+      "stop": "graceful",
+      "expectError": true
+    }
+  ]
+}

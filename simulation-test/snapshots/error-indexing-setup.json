@@ -1,0 +1,82 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Error while processing event event=Token:setup chain=mainnet block_number=0",
+        "Error: Failed to initialize Token setup state",
+        "",
+        "caused by: Error: Missing initial seed metadata",
+        "Block:",
+        "  number   0"
+      ],
+      "run": 0
+    },
+    {
+      "pretty": [
+        "ERROR unhandledRejection",
+        "IndexingFunctionError: Failed to initialize Token setup state"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 1,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "endpoint": "/health"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {},
+      "level": "error",
+      "msg": "unhandledRejection",
+      "run": 0
+    }
+  ],
+  "status": {
+    "metrics": {}
+  },
+  "tables": {
+    "app0": {
+      "sim_checkpoint": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_client": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_composite": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_entity": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_approval": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_transfer": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    }
+  }
+}

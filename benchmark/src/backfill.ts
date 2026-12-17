@@ -21,8 +21,7 @@ import {
  * Usage: `bun run backfill [plan file]`
  */
 const planFile =
-  process.argv[2] ??
-  path.join(import.meta.dirname, "../../simulation-test/plans/backfill.json");
+  process.argv[2] ?? path.join(import.meta.dirname, "../plans/backfill.json");
 const plan = readPlan(planFile);
 const app = plan.apps[0]!;
 

@@ -13,6 +13,7 @@
       "!**/out",
       "!**/.ponder",
       "!simulation-test/.apps",
+      "!simulation-test/snapshots",
       "!benchmark/.apps",
       "!**/docs/",
       "!**/bun.lock",

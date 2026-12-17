@@ -1,0 +1,206 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR unhandledRejection",
+        "TripwireError: Unexpected defect while indexing live block",
+        "caused by: Error: Indexing cache state desynchronized"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 75,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "endpoint": "/health"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {},
+      "level": "info",
+      "msg": "Completed backfill indexing across all chains",
+      "run": 0
+    },
+    {
+      "fields": {
+        "endpoint": "/ready"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {},
+      "level": "error",
+      "msg": "unhandledRejection",
+      "run": 0
+    }
+  ],
+  "status": {
+    "metrics": {
+      "ponder_sync_is_realtime{chain=\"mainnet\"}": 1
+    }
+  },
+  "tables": {
+    "app0": {
+      "factory_pool_created": {
+        "rowCount": 1,
+        "rows": [
+          {
+            "arg_index": "1",
+            "arg_pool": "0x1adef8c3076e056c902d93914e7f822af0095589",
+            "arg_token0": "0x1f46ba7b9dca75d78e2e16f1f7c44be489498846",
+            "arg_token1": "0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+            "block_number": "1",
+            "chain_id": 1,
+            "id": "173568957200000000000000010000000000000001000000000000000450000000000000004"
+          }
+        ],
+        "sha256": "11192e9273bcb5c336cf48eaaae6961074bcf11c571f2d8b4679158d38c7d8bd"
+      },
+      "pool_swap": {
+        "rowCount": 1,
+        "rows": [
+          {
+            "arg_amount0": "493218000000000000",
+            "arg_amount1": "-625151000000000000",
+            "arg_recipient": "0x330043427c48fecad3d52de72292f04fc36c14d1",
+            "arg_sender": "0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+            "arg_sqrt_price_x_96": "20957855179083271453683283095931997650944",
+            "block_number": "6",
+            "chain_id": 1,
+            "id": "173568958200000000000000010000000000000006000000000000000050000000000000003"
+          }
+        ],
+        "sha256": "33a4358e58bc703dd109b3402e665efa9ba7ff386fed845d244ff640d8ddc1b1"
+      },
+      "sim_checkpoint": {
+        "rowCount": 1,
+        "rows": [
+          {
+            "event_id": "173568958400000000000000010000000000000007000000000000000450000000000000003",
+            "key": "chain:1",
+            "name": "Token:Transfer"
+          }
+        ],
+        "sha256": "5ac5f47d33dd0c80d47705f9d8183aadd15c8ab7e1ac0faf0f614e953112f207"
+      },
+      "sim_client": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_composite": {
+        "rowCount": 2,
+        "rows": [
+          {
+            "bucket": "b3",
+            "chain_id": 1,
+            "count": 1,
+            "last_event_id": "173568957000000000000000010000000000000000000000000000000450000000000000004",
+            "note": null
+          },
+          {
+            "bucket": "b6",
+            "chain_id": 1,
+            "count": 1,
+            "last_event_id": "173568958000000000000000010000000000000005000000000000000450000000000000011",
+            "note": "u:5"
+          }
+        ],
+        "sha256": "bd4b7901ae83e92b488c562bf82834fe600cbb264e04f1498a74ef5e7e30bac0"
+      },
+      "sim_entity": {
+        "rowCount": 4,
+        "rows": [
+          {
+            "chain_id": 1,
+            "count": 1,
+            "key": "1:6",
+            "last_event_id": "173568958000000000000000010000000000000005000000000000000450000000000000011"
+          },
+          {
+            "chain_id": 1,
+            "count": 1,
+            "key": "1:batch:16",
+            "last_event_id": "173568957000000000000000010000000000000000000000000000000450000000000000004"
+          },
+          {
+            "chain_id": 1,
+            "count": 1,
+            "key": "1:batch:29",
+            "last_event_id": "173568957000000000000000010000000000000000000000000000000450000000000000004"
+          },
+          {
+            "chain_id": 1,
+            "count": 1,
+            "key": "1:batch:5",
+            "last_event_id": "173568957000000000000000010000000000000000000000000000000450000000000000004"
+          }
+        ],
+        "sha256": "06681043096170ac9310ed12f721eb8eec5c31bdae8509e7c9b51107ebad6f02"
+      },
+      "token_approval": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_transfer": {
+        "rowCount": 5,
+        "rows": [
+          {
+            "arg_from": "0x330043427c48fecad3d52de72292f04fc36c14d1",
+            "arg_to": "0x330043427c48fecad3d52de72292f04fc36c14d1",
+            "arg_value": "453397000000000000",
+            "block_number": "7",
+            "chain_id": 1,
+            "id": "173568958400000000000000010000000000000007000000000000000450000000000000003"
+          },
+          {
+            "arg_from": "0x4144fa802c57354b83f2d93fb8bc075c99ec4b90",
+            "arg_to": "0x0796b46cddf849daab2926a95d0cb4051581300e",
+            "arg_value": "187282000000000000",
+            "block_number": "5",
+            "chain_id": 1,
+            "id": "173568958000000000000000010000000000000005000000000000000050000000000000001"
+          },
+          {
+            "arg_from": "0x483470e40a9918d43ff49b0d32429d4b80963669",
+            "arg_to": "0x330043427c48fecad3d52de72292f04fc36c14d1",
+            "arg_value": "414595000000000000",
+            "block_number": "0",
+            "chain_id": 1,
+            "id": "173568957000000000000000010000000000000000000000000000000450000000000000004"
+          },
+          {
+            "arg_from": "0x931eaf9166b44ce7a5141438d77e4cfdf3a602c8",
+            "arg_to": "0x12e5fe9e0d6555284933d39bd7b360bd6ab1d787",
+            "arg_value": "128051000000000000",
+            "block_number": "1",
+            "chain_id": 1,
+            "id": "173568957200000000000000010000000000000001000000000000000350000000000000003"
+          },
+          {
+            "arg_from": "0xad55cd13b8eb121c6af4e97ae0cf997df5f2feaa",
+            "arg_to": "0xc6c7d9602309833b4b23b7869e61a814caf8df2f",
+            "arg_value": "241636000000000000",
+            "block_number": "5",
+            "chain_id": 1,
+            "id": "173568958000000000000000010000000000000005000000000000000450000000000000011"
+          }
+        ],
+        "sha256": "e82bb7a5b67534c1382ef8fa9ee43824c3351082277c961eca8c4029fce847ae"
+      }
+    }
+  }
+}

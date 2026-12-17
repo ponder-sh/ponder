@@ -1,0 +1,32 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Build failed stage=diagnostic",
+        "RetryableError: Failed to connect to database. Please check your database connection settings.",
+        "",
+        "connect ECONNREFUSED 127.0.0.1:5432"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 75,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "stage": "diagnostic"
+      },
+      "level": "error",
+      "msg": "Build failed",
+      "run": 0
+    }
+  ],
+  "status": {},
+  "tables": {}
+}

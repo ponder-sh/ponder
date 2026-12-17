@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test": "bun run src/index.ts",
+    "snapshots": "bun run src/index.ts plans",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

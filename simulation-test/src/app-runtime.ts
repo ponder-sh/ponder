@@ -8,7 +8,7 @@
  */
 import { eq } from "ponder";
 import type { Address, Hex } from "viem";
-import type { AppPlan } from "./plan.js";
+import type { AppPlan, IndexingFault } from "./plan.js";
 import { Rng } from "./random.js";
 import {
   EOAS,
@@ -107,6 +107,22 @@ export const toJson = (value: unknown): unknown =>
         ),
       );
 
+const INDEXING_FAULT_HOOK = Symbol.for("ponder.simulation.onIndexingFault");
+
+/** Register a listener called whenever an indexing fault fires (shared across Vite/Bun). */
+export const setIndexingFaultListener = (
+  listener: ((fault: IndexingFault) => void) | undefined,
+) => {
+  (globalThis as Record<symbol, unknown>)[INDEXING_FAULT_HOOK] = listener;
+};
+
+const notifyIndexingFault = (fault: IndexingFault) => {
+  const listener = (globalThis as Record<symbol, unknown>)[
+    INDEXING_FAULT_HOOK
+  ] as ((fault: IndexingFault) => void) | undefined;
+  listener?.(fault);
+};
+
 /**
  * Create the indexing functions of an app.
  *
@@ -116,16 +132,36 @@ export const toJson = (value: unknown): unknown =>
 export const createHandler = ({
   seed,
   app,
-  tables: { simCheckpoint, simEntity, simClient },
+  faults = [],
+  tables: { simCheckpoint, simEntity, simComposite, simClient },
 }: {
   seed: string;
   app: Pick<AppPlan, "ordering" | "indexing">;
-  tables: { simCheckpoint: Table; simEntity: Table; simClient: Table };
+  faults?: IndexingFault[];
+  tables: {
+    simCheckpoint: Table;
+    simEntity: Table;
+    simComposite: Table;
+    simClient: Table;
+  };
 }) => {
+  const fired = new Set<IndexingFault>();
+
   /** Count the setup events of each chain. */
   const handleSetup =
     (name: string) =>
     async ({ context }: { context: Context }) => {
+      const setupFault = faults.find((f) => f.error === "setup-error");
+      if (setupFault !== undefined) {
+        notifyIndexingFault(setupFault);
+        const cause = setupFault.causeMessage
+          ? new Error(setupFault.causeMessage)
+          : undefined;
+        throw new Error(
+          setupFault.message ?? "Setup handler failed",
+          cause ? { cause } : undefined,
+        );
+      }
       const chainId: number = context.chain.id;
       await context.db
         .insert(simEntity)
@@ -154,6 +190,83 @@ export const createHandler = ({
     async ({ event, context }: { event: Event; context: Context }) => {
       const rng = new Rng(seed, `event:${name}:${event.id}`);
       const chainId: number = context.chain.id;
+
+      // Note: A fault fails only the first matching event.
+      const fault = faults.find(
+        (f) =>
+          f.error !== "setup-error" &&
+          f.event === name &&
+          (f.onBlock === undefined ||
+            event.block.number >= BigInt(f.onBlock)) &&
+          fired.has(f) === false,
+      );
+      if (fault !== undefined) {
+        fired.add(fault);
+        notifyIndexingFault(fault);
+        switch (fault.error) {
+          case "throw-error": {
+            const cause = fault.causeMessage
+              ? new Error(fault.causeMessage)
+              : undefined;
+            throw new Error(
+              fault.message ?? "Indexing handler error",
+              cause ? { cause } : undefined,
+            );
+          }
+          case "unique-constraint": {
+            await context.db.insert(simEntity).values({
+              key: "fault:duplicate",
+              chainId,
+              count: 1,
+              lastEventId: event.id,
+            });
+            // Flush `sim_entity` so the second insert hits Postgres's PK
+            // constraint instead of overwriting the buffered row in memory.
+            await context.db.sql.select().from(simEntity).limit(1);
+            await context.db.insert(simEntity).values({
+              key: "fault:duplicate",
+              chainId,
+              count: 2,
+              lastEventId: event.id,
+            });
+            await context.db.sql.select().from(simEntity).limit(1);
+            break;
+          }
+          case "not-null-constraint": {
+            await context.db.insert(simEntity).values({
+              key: "fault:not-null",
+              chainId,
+              count: null,
+              lastEventId: event.id,
+            });
+            break;
+          }
+          case "record-not-found": {
+            await context.db
+              .update(simEntity, { key: "fault:missing-row" })
+              .set({ count: 99 });
+            break;
+          }
+          case "raw-sql-error": {
+            await context.db.sql.execute(
+              "SELECT * FROM definitely_nonexistent_table_xyz",
+            );
+            break;
+          }
+          case "bigint-serialization": {
+            await context.db.insert(simClient).values({
+              id: "fault:bigint-json",
+              chainId,
+              blockNumber: event.block.number,
+              blockHash: event.block.hash,
+              method: "fault",
+              result: { rawBigInt: 123n },
+              expected: null,
+            });
+            break;
+          }
+        }
+      }
 
       // Note: Without skips, and in a plan from before `skipRate`, this draws
       // nothing, so the other draws of the event are unchanged.
@@ -185,8 +298,16 @@ export const createHandler = ({
 
       readEventFields(event, rng, app.indexing.fieldRate);
 
-      if (rng.bool(app.indexing.dbRate))
+      if (rng.bool(app.indexing.dbRate)) {
         await entityOps(context, event, rng, simEntity, chainId, app);
+        await compositeOps(
+          context,
+          event,
+          rng.fork("composite"),
+          simComposite,
+          chainId,
+        );
+      }
       if (app.indexing.sql && rng.bool(app.indexing.dbRate / 2)) {
         await sqlOps(
           context,
@@ -349,6 +470,89 @@ const entityOps = async (
         )
         .onConflictDoUpdate({ lastEventId: event.id });
       assert(rows.length === keys.length, "batch insert returns every row");
+      break;
+    }
+  }
+};
+
+const compositeOps = async (
+  context: Context,
+  event: Event,
+  rng: Rng,
+  simComposite: Table,
+  chainId: number,
+) => {
+  const bucket = `b${rng.int(0, 7)}`;
+  const pk = { chainId, bucket };
+  const before = await context.db.find(simComposite, pk);
+  if (before) {
+    assert(
+      before.lastEventId <= event.id,
+      `composite (${chainId}, ${bucket}) was written by a later event ${before.lastEventId} >= ${event.id}`,
+    );
+  }
+
+  switch (rng.pick(["insert", "upsert", "update", "delete"] as const)) {
+    case "insert": {
+      const inserted = await context.db
+        .insert(simComposite)
+        .values({
+          ...pk,
+          count: 1,
+          note: rng.bool() ? `e:${event.block.number}` : null,
+          lastEventId: event.id,
+        })
+        .onConflictDoNothing();
+      if (before) {
+        assert(
+          inserted === null,
+          "composite insert on conflict do nothing returns null",
+        );
+      } else {
+        assert(inserted?.bucket === bucket, "composite insert returns the row");
+      }
+      break;
+    }
+    case "upsert": {
+      const note = rng.bool() ? `u:${event.block.number}` : null;
+      const upserted = await context.db
+        .insert(simComposite)
+        .values({ ...pk, count: 1, note, lastEventId: event.id })
+        .onConflictDoUpdate((row: { count: number }) => ({
+          count: row.count + 1,
+          note,
+          lastEventId: event.id,
+        }));
+      assert(
+        upserted.count === (before ? before.count + 1 : 1),
+        `composite upsert count ${upserted.count} after ${before?.count}`,
+      );
+      break;
+    }
+    case "update": {
+      if (before === null) break;
+      const note = before.note === null ? `n:${event.block.number}` : null;
+      const updated = await context.db
+        .update(simComposite, pk)
+        .set((row: { count: number }) => ({
+          count: row.count + 1,
+          note,
+          lastEventId: event.id,
+        }));
+      assert(
+        updated.count === before.count + 1 && updated.note === note,
+        "composite update returns updated row",
+      );
+      break;
+    }
+    case "delete": {
+      const deleted = await context.db.delete(simComposite, pk);
+      assert(
+        deleted === (before !== null),
+        "composite delete returns whether the row existed",
+      );
+      const after = await context.db.find(simComposite, pk);
+      assert(after === null, "deleted composite row is gone");
       break;
     }
   }
