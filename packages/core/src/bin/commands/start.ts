@@ -15,7 +15,7 @@ import type {
 import { createRpcs, type Rpc } from "../../rpc/index.js";
 import { runMultichain } from "../../runtime/multichain.js";
 import { runOmnichain } from "../../runtime/omnichain.js";
-import { makeServer } from "../../server/index.js";
+import { makeServer, type Server } from "../../server/index.js";
 import { isolatedController } from "../isolatedController.js";
 import type { CliOptions } from "../ponder.js";
 import { runCodegen } from "../utils/codegen.js";
@@ -119,7 +119,11 @@ export const runApp = ({
   schemaBuild,
   chains,
   rpcs,
-}: Effect.Success<ReturnType<typeof buildApp>> & { rpcs: Rpc[] }) =>
+  onServer,
+}: Effect.Success<ReturnType<typeof buildApp>> & {
+  rpcs: Rpc[];
+  onServer?: (server: Server) => void;
+}) =>
   Effect.gen(function* () {
     const metrics = yield* Metrics;
     const configBuild = { chains, rpcs };
@@ -184,7 +188,8 @@ export const runApp = ({
       startImmediately: true,
     });
 
-    yield* makeServer(app.apiBuild);
+    const server = yield* makeServer(app.apiBuild);
+    onServer?.(server);
 
     // Note: The HTTP server keeps running after the indexer completes.
     const result = yield* Fiber.await(indexing);

@@ -20,6 +20,7 @@ import {
 import { MigrationError, UniqueConstraintError } from "../internal/errors.js";
 import { makeLogUnsafe } from "../internal/logger.js";
 import { Options } from "../internal/options.js";
+import { tripwire } from "../internal/tripwire.js";
 import type {
   CrashRecoveryCheckpoint,
   IndexingBuild,
@@ -743,18 +744,23 @@ CREATE TABLE IF NOT EXISTS "${namespace.schema}"."${PONDER_CHECKPOINT_TABLE_NAME
     // Finalizers run in reverse order, so the heartbeat stops first.
     yield* Effect.addFinalizer(() =>
       ["start", "dev"].includes(options.command)
-        ? db.admin
-            .query(
-              (db) =>
-                db
-                  .update(PONDER_META)
-                  .set({
-                    value: sql`jsonb_set(value, '{is_locked}', to_jsonb(0))`,
-                  })
-                  .where(sql`${PONDER_META.value} ->> 'build_id' = ${buildId}`),
-              { label: "unlock" },
-            )
-            .pipe(Effect.ignore)
+        ? tripwire("shutdown.unlock", { schema: namespace.schema }).pipe(
+            Effect.andThen(
+              db.admin.query(
+                (db) =>
+                  db
+                    .update(PONDER_META)
+                    .set({
+                      value: sql`jsonb_set(value, '{is_locked}', to_jsonb(0))`,
+                    })
+                    .where(
+                      sql`${PONDER_META.value} ->> 'build_id' = ${buildId}`,
+                    ),
+                { label: "unlock" },
+              ),
+            ),
+            Effect.ignore,
+          )
         : Effect.void,
     );
 

@@ -78,15 +78,19 @@ const pinoLevels = {
 export function createLogger({
   level,
   mode = "pretty",
+  write,
+  color = pc.isColorSupported,
 }: {
   level: LogLevel;
   mode?: LogMode;
+  /** Where pretty mode writes each line, `console.log` by default. */
+  write?: (line: string) => void;
+  color?: boolean;
 }): Logger.Logger<unknown, void> {
   const stream: DestinationStream = {
     write(logString: string) {
       const log = JSON.parse(logString) as Log;
-      const prettyLog = format(log);
-      console.log(prettyLog);
+      (write ?? console.log)(format(log, color));
     },
   };
 
@@ -211,12 +215,12 @@ const timeFormatter = new Intl.DateTimeFormat(undefined, {
   hour12: false,
 });
 
-const format = (log: Log) => {
+const format = (log: Log, color: boolean) => {
   const time = timeFormatter.format(new Date(log.time));
   const levelObject = levels[log.level ?? 30];
 
   let prettyLog: string[];
-  if (pc.isColorSupported) {
+  if (color) {
     const level = levelObject.colorLabel;
     const messageText = pc.reset(log.msg);
 

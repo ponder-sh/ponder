@@ -9,6 +9,7 @@ import {
   zeroHash,
 } from "viem";
 import { Metrics } from "../internal/metrics.js";
+import { tripwire } from "../internal/tripwire.js";
 import type {
   BlockFilter,
   Chain,
@@ -898,6 +899,11 @@ export const createRealtimeSync = (
           logAnnotations: { action: "reconcile_reorg" },
         };
         const endClock = yield* startClockEffect;
+
+        yield* tripwire("sync_realtime.reconcile_reorg", {
+          chain: args.chain.name,
+          number: hexToNumber(block.number),
+        });
 
         yield* Effect.logDebug({
           msg: "Detected reorg in local chain",

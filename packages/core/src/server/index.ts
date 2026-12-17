@@ -12,6 +12,7 @@ import {
 import { externalIo } from "../internal/io.js";
 import { Metrics } from "../internal/metrics.js";
 import type { Options } from "../internal/options.js";
+import { tripwire } from "../internal/tripwire.js";
 import type { ApiBuild, Status } from "../internal/types.js";
 import { decodeCheckpoint } from "../utils/checkpoint.js";
 import { startClockEffect } from "../utils/timer.js";
@@ -160,6 +161,8 @@ export const makeServer = (
       .onError((error, c) => runPromise(onError(error, c)));
 
     const endClock = yield* startClockEffect;
+
+    yield* tripwire("server.start", { port: apiBuild.port });
 
     yield* Effect.acquireRelease(
       externalIo(listen(hono, apiBuild)),

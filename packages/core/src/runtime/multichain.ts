@@ -23,6 +23,7 @@ import {
 } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import type { Options } from "../internal/options.js";
+import { tripwire } from "../internal/tripwire.js";
 import type {
   CrashRecoveryCheckpoint,
   IndexingBuild,
@@ -408,7 +409,10 @@ export const runMultichain = ({
         crashRecoveryCheckpoint,
         perChainSync,
       }),
-      indexBlockRange,
+      (result) =>
+        tripwire("backfill.index_batch", { ordering: "multichain" }).pipe(
+          Effect.andThen(indexBlockRange(result)),
+        ),
     );
 
     indexingCache.clear();
@@ -752,9 +756,15 @@ export const runMultichain = ({
       Stream.runForEach((event) => {
         switch (event.type) {
           case "block":
-            return indexBlock(event);
+            return tripwire("realtime.index_block", {
+              ordering: "multichain",
+              chain: event.chain.name,
+            }).pipe(Effect.andThen(indexBlock(event)));
           case "reorg":
-            return reorgBlock(event);
+            return tripwire("realtime.reorg_revert", {
+              ordering: "multichain",
+              chain: event.chain.name,
+            }).pipe(Effect.andThen(reorgBlock(event)));
           case "finalize":
             return finalizeBlock(event);
         }

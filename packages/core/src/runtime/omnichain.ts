@@ -23,6 +23,7 @@ import {
 } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import type { Options } from "../internal/options.js";
+import { tripwire } from "../internal/tripwire.js";
 import type {
   Chain,
   CrashRecoveryCheckpoint,
@@ -429,7 +430,9 @@ export const runOmnichain = ({
           pendingEvents = result.result;
           return Effect.void;
         }
-        return indexBlockRange(result.result);
+        return tripwire("backfill.index_batch", {
+          ordering: "omnichain",
+        }).pipe(Effect.andThen(indexBlockRange(result.result)));
       },
     );
 
@@ -773,9 +776,15 @@ export const runOmnichain = ({
       Stream.runForEach((event) => {
         switch (event.type) {
           case "block":
-            return indexBlock(event);
+            return tripwire("realtime.index_block", {
+              ordering: "omnichain",
+              chain: event.chain.name,
+            }).pipe(Effect.andThen(indexBlock(event)));
           case "reorg":
-            return reorgBlock(event);
+            return tripwire("realtime.reorg_revert", {
+              ordering: "omnichain",
+              chain: event.chain.name,
+            }).pipe(Effect.andThen(reorgBlock(event)));
           case "finalize":
             return finalizeBlock(event);
         }
