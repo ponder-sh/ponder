@@ -429,8 +429,14 @@ export const createRpc = ({
       return;
     }
 
+    // isAvailable() only admits whole requests, so even a full bucket can
+    // fall short of 90% of a fractional limit (e.g. 7 requests at 7.94 RPS).
+    const requiredCount = Math.min(
+      bucket.rpsLimit * RPS_INCREASE_QUALIFIER,
+      Math.floor(bucket.rpsLimit),
+    );
     for (const { count } of bucket.rps) {
-      if (count < bucket.rpsLimit * RPS_INCREASE_QUALIFIER) {
+      if (count < requiredCount) {
         return;
       }
     }
