@@ -40,7 +40,7 @@ gh repo fork ponder-sh/ponder --clone
 
 ## Install Node.js and Bun
 
-Ponder uses [Bun workspaces](https://bun.com/docs/pm/workspaces) to manage multiple projects. You need to install **Node.js v22 or higher** and **Bun v1.4.4 or higher**.
+Ponder uses [Bun workspaces](https://bun.com/docs/pm/workspaces) to manage multiple projects. You need to install **Node.js v22 or higher** and **Bun v1.5.0 or higher**.
 
 You can run the following commands in your terminal to check your local Node.js and Bun versions:
 

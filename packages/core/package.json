@@ -86,7 +86,7 @@
     "@pgsql/types": "16.0.0",
     "@ponder/client": "0.18.9",
     "@types/babel__code-frame": "7.0.6",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.5.0",
     "@types/node": "22.20.1",
     "@types/pg": "8.10.9",
     "@types/pg-copy-streams": "1.2.5",

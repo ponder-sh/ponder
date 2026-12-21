@@ -8,3 +8,39 @@ exact = true
 # Don't install missing peer dependencies, which would pull in unpinned
 # versions (e.g. a second `hono`). Workspaces declare the peers they need.
 peer = false
+
+[lint]
+ignorePatterns = [
+  "CHANGELOG.md",
+  "**/CHANGELOG.md",
+  "docs/",
+  "simulation-test/.apps/",
+  "simulation-test/snapshots/",
+  "benchmark/.apps/",
+  "**/generated/",
+  "**/cache/",
+  "**/out/",
+  "**/.ponder/",
+]
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "off"
+"@typescript-eslint/no-empty-object-type" = "off"
+"@typescript-eslint/no-wrapper-object-types" = "off"
+
+[fmt]
+ignorePatterns = [
+  "CHANGELOG.md",
+  "**/CHANGELOG.md",
+  "docs/",
+  "simulation-test/.apps/",
+  "simulation-test/snapshots/",
+  "benchmark/.apps/",
+  "**/generated/",
+  "**/cache/",
+  "**/out/",
+  "**/.ponder/",
+  "bun.lock",
+  "**/*.sol",
+  "**/tsconfig.base.json",
+]

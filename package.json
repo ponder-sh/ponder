@@ -11,15 +11,14 @@
   ],
   "scripts": {
     "build": "bun --bun --filter './packages/*' build",
-    "format": "biome format . --write",
-    "lint": "biome check .",
-    "lint:fix": "biome check . --write",
+    "format": "bun fmt",
+    "lint": "bun lint",
+    "lint:fix": "bun lint --fix",
     "test": "bun --filter './packages/*' test",
     "typecheck": "bun --filter './packages/*' typecheck",
     "version-packages": "bun --bun changeset version && bun install"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.4",
     "@changesets/changelog-github": "1.0.1",
     "@changesets/cli": "3.0.3",
     "drizzle-kit": "0.30.6",
@@ -28,12 +27,11 @@
     "viem": "2.35.0"
   },
   "trustedDependencies": [
-    "@biomejs/biome",
     "esbuild"
   ],
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "engines": {
     "node": ">=22",
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   }
 }
