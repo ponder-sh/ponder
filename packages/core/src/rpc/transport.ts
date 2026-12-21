@@ -1,5 +1,13 @@
-import { Data, Effect, type Scope, type Stream } from "effect";
+import { Effect, type Scope, type Stream } from "effect";
 import type { EIP1193RequestFn } from "viem";
+import {
+  RpcCustomTransportError,
+  RpcHttpError,
+  RpcNetworkError,
+  RpcResponseError,
+  RpcTimeoutError,
+  type RpcTransportError,
+} from "../internal/errors.js";
 import type { RequestParameters, RpcSchema } from "./index.js";
 
 /**
@@ -10,81 +18,16 @@ export type RpcTransport = {
   hostname: string;
   /**
    * Send `body` with the request id `requestId`. Fails with an
-   * {@link RpcTransportError}, or with the error that a custom transport throws.
+   * {@link RpcTransportError}.
    */
   request: (
     body: RequestParameters,
     requestId: string,
-  ) => Effect.Effect<unknown, Error>;
+  ) => Effect.Effect<unknown, RpcTransportError>;
 };
-
-/** The request did not get a response (DNS, connection, TLS, reset, closed socket). */
-export class RpcNetworkError extends Data.TaggedError("RpcNetworkError")<{
-  method: string;
-  hostname: string;
-  cause: unknown;
-}> {
-  override get message() {
-    const cause =
-      this.cause instanceof Error ? this.cause.message : String(this.cause);
-    return `Failed '${this.method}' request to ${this.hostname}: ${cause}`;
-  }
-}
-
-/**
- * The provider replied, but not with a JSON-RPC result or error: a non-2xx
- * status, or a body that is not JSON.
- */
-export class RpcHttpError extends Data.TaggedError("RpcHttpError")<{
-  method: string;
-  hostname: string;
-  status: number;
-  body: string;
-}> {
-  override get message() {
-    const body =
-      this.body.length > 200 ? `${this.body.slice(0, 200)}...` : this.body;
-    return `Failed '${this.method}' request to ${this.hostname} with HTTP ${this.status}${body === "" ? "" : `: ${body}`}`;
-  }
-}
-
-/**
- * The provider replied with a JSON-RPC error object.
- *
- * @dev `code` and `data` are top-level properties, like viem's RPC errors, so
- * range error parsing and revert decoding read them.
- */
-export class RpcResponseError extends Data.TaggedError("RpcResponseError")<{
-  method: string;
-  hostname: string;
-  code: number;
-  /** The `message` of the JSON-RPC error. */
-  details: string;
-  data?: unknown;
-}> {
-  override get message() {
-    return `Failed '${this.method}' request to ${this.hostname}: ${this.details} (code ${this.code})`;
-  }
-}
-
-/** The request did not complete in time. */
-export class RpcTimeoutError extends Data.TaggedError("RpcTimeoutError")<{
-  method: string;
-  hostname: string;
-  timeout: number;
-}> {
-  override get message() {
-    return `Failed '${this.method}' request to ${this.hostname}: timed out after ${this.timeout}ms`;
-  }
-}
-
-export type RpcTransportError =
-  RpcNetworkError | RpcHttpError | RpcResponseError | RpcTimeoutError;
 
 /**
  * Transport for a custom viem transport from `ponder.config.ts`.
- *
- * @dev Failures are the errors that the custom transport throws.
  */
 export const makeCustomTransport = (
   request: EIP1193RequestFn<RpcSchema>,
@@ -93,7 +36,28 @@ export const makeCustomTransport = (
   request: (body) =>
     Effect.tryPromise({
       try: () => request(body),
-      catch: (error) => error as Error,
+      catch: (error): RpcTransportError => {
+        if (
+          error instanceof RpcNetworkError ||
+          error instanceof RpcHttpError ||
+          error instanceof RpcResponseError ||
+          error instanceof RpcTimeoutError ||
+          error instanceof RpcCustomTransportError
+        ) {
+          return error;
+        }
+        const e =
+          typeof error === "object" && error !== null
+            ? (error as { code?: unknown; status?: unknown })
+            : undefined;
+        return new RpcCustomTransportError({
+          method: body.method,
+          hostname: "custom_transport",
+          cause: error,
+          code: typeof e?.code === "number" ? e.code : undefined,
+          status: typeof e?.status === "number" ? e.status : undefined,
+        });
+      },
     }),
 });
 

@@ -116,11 +116,12 @@ export const normalizeColumn = (
       // bun error message
       (e as Error)?.message?.includes("cannot serialize BigInt")
     ) {
-      const error = new BigIntSerializationError((e as Error).message);
-      error.meta.push(
-        "Hint:\n  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
-      );
-      throw error;
+      throw new BigIntSerializationError({
+        message: (e as Error).message,
+        meta: [
+          "Hint:\n  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
+        ],
+      });
     }
 
     throw e;
@@ -140,15 +141,14 @@ export const normalizeRow = (
       column.notNull &&
       hasEmptyValue(column) === false
     ) {
-      const error = new NotNullConstraintError(
-        `Column '${getTableName(
+      throw new NotNullConstraintError({
+        message: `Column '${getTableName(
           table,
         )}.${columnName}' violates not-null constraint.`,
-      );
-      error.meta.push(
-        `db.insert arguments:\n${prettyPrint(row, { truncate: false })}`,
-      );
-      throw error;
+        meta: [
+          `db.insert arguments:\n${prettyPrint(row, { truncate: false })}`,
+        ],
+      });
     }
 
     row[columnName] = normalizeColumn(column, row[columnName], isUpdate);

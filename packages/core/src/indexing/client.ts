@@ -2,6 +2,7 @@ import { Effect, Exit, Fiber, FiberSet, Result, type Scope } from "effect";
 import {
   type Abi,
   type Account,
+  BaseError,
   BlockNotFoundError,
   type Client,
   type ContractFunctionArgs,
@@ -33,6 +34,7 @@ import {
   publicActions,
   type ReadContractParameters,
   type ReadContractReturnType,
+  RpcRequestError,
   type SimulateContractParameters,
   type SimulateContractReturnType,
   TransactionNotFoundError,
@@ -42,6 +44,7 @@ import {
   toHex,
   type Chain as ViemChain,
 } from "viem";
+import type { DbError, RpcError } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import type {
   Chain,
@@ -67,7 +70,9 @@ export type CachedViemClient = {
    * Predict and load the RPC requests of the next event batch, from the rpc
    * cache or the RPC.
    */
-  prefetch: (params: { events: Event[] }) => Effect.Effect<void, Error>;
+  prefetch: (params: {
+    events: Event[];
+  }) => Effect.Effect<void, DbError | RpcError>;
   clear: () => void;
   event: Event | SetupEvent | undefined;
 };
@@ -399,7 +404,7 @@ type ProfileConstantLRU = Map<EventName, Set<ProfileKey>>;
  */
 type Cache = Map<
   number,
-  Map<CacheKey, Fiber.Fiber<Response, Error> | Response>
+  Map<CacheKey, Fiber.Fiber<Response, RpcError> | Response>
 >;
 
 export const getCacheKey = (request: RequestParameters) => {
@@ -487,7 +492,7 @@ export const createCachedViemClient = ({
       chain: Chain,
       rpc: Rpc,
       { method, params }: { method: string; params: any },
-    ): Effect.Effect<unknown, Error> =>
+    ): Effect.Effect<unknown, RpcError | DbError> =>
       Effect.gen(function* () {
         const context = {
           logAnnotations: {
@@ -1042,7 +1047,10 @@ export const createCachedViemClient = ({
         return createClient({
           transport: ({ chain: viemChain }) =>
             custom({
-              request: (body) => runPromise(request(chain, rpc, body)),
+              request: (body) =>
+                runPromise(request(chain, rpc, body)).catch((error) => {
+                  throw toViemRpcError(error);
+                }),
             })({ chain: viemChain, retryCount: 0 }),
           chain: chain.viemChain,
           // @ts-expect-error overriding `readContract` is not supported by viem
@@ -1187,6 +1195,47 @@ export const createCachedViemClient = ({
 
     return cachedViemClient;
   });
+
+/** Give viem the provider's error as viem's own transports do, so it decodes reverts the same way. */
+const toViemRpcError = (error: unknown): unknown => {
+  const e = error as {
+    _tag?: unknown;
+    method?: unknown;
+    hostname?: unknown;
+    details?: unknown;
+    code?: unknown;
+    data?: unknown;
+    cause?: unknown;
+  };
+  let code: unknown;
+  let data: unknown;
+  let details: string;
+  if (e._tag === "RpcResponseError") {
+    code = e.code;
+    data = e.data;
+    details = String(e.details);
+  } else if (
+    e._tag === "RpcCustomTransportError" &&
+    e.cause instanceof BaseError
+  ) {
+    const cause = e.cause as BaseError & { code?: unknown };
+    const withData = cause.walk(
+      (x) => typeof x === "object" && x !== null && "data" in x,
+    ) as { code?: unknown; data?: unknown } | null;
+    code = withData?.code ?? cause.code;
+    data = withData?.data;
+    details = cause.details;
+  } else {
+    return error;
+  }
+  const viemError = new RpcRequestError({
+    body: { method: e.method },
+    error: { code: code as number, message: details, data },
+    url: String(e.hostname),
+  });
+  Object.assign(viemError, { cause: error });
+  return viemError;
+};
 
 const fromPromise = <A>(
   evaluate: () => PromiseLike<A>,

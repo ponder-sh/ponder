@@ -1,14 +1,14 @@
 import { URL } from "node:url";
 import { Effect } from "effect";
-import type { Chain } from "../internal/types.js";
 import {
   RpcHttpError,
   RpcNetworkError,
   RpcResponseError,
   RpcTimeoutError,
-  type RpcTransport,
   type RpcTransportError,
-} from "./transport.js";
+} from "../internal/errors.js";
+import type { Chain } from "../internal/types.js";
+import type { RpcTransport } from "./transport.js";
 
 /**
  * Transport for a JSON-RPC provider over HTTP.
@@ -113,6 +113,15 @@ export function makeHttpTransport(
               });
             }
 
+            if (typeof data !== "object" || data === null) {
+              throw new RpcHttpError({
+                method,
+                hostname,
+                status: response.status,
+                body: text,
+              });
+            }
+
             if (!response.ok) {
               throw new RpcHttpError({
                 method,
@@ -130,7 +139,10 @@ export function makeHttpTransport(
                 method,
                 hostname,
                 code: data.error.code,
-                details: String(data.error.message),
+                details:
+                  typeof data.error.message === "string"
+                    ? data.error.message
+                    : JSON.stringify(data.error),
                 data: data.error.data,
               });
             }

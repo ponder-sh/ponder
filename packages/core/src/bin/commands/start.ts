@@ -2,6 +2,11 @@ import { Cause, Effect, Exit, Fiber } from "effect";
 import { createBuild } from "../../build/index.js";
 import { Db, makeDb, makeDbTransports } from "../../database/db.js";
 import { migrate, migrateSync } from "../../database/migrate.js";
+import {
+  getExitCode,
+  type LoggedError,
+  type RuntimeError,
+} from "../../internal/errors.js";
 import { Metrics } from "../../internal/metrics.js";
 import { buildOptions, type Options } from "../../internal/options.js";
 import type {
@@ -22,10 +27,9 @@ import { runCodegen } from "../utils/codegen.js";
 import {
   checkNodeVersion,
   failBuild,
-  isBuildFailed,
   setVersionInfo,
 } from "../utils/command.js";
-import { getExitCode, runMain } from "../utils/exit.js";
+import { logFatalError, runMain } from "../utils/exit.js";
 
 export type PonderApp = {
   preBuild: PreBuild;
@@ -60,7 +64,7 @@ export const startApp = ({ cliOptions }: { cliOptions: CliOptions }) =>
     );
     const rpcs = yield* createRpcs(app.chains).pipe(failBuild("config"));
     return yield* runApp({ ...app, rpcs }).pipe(Effect.provideService(Db, db));
-  }).pipe(Effect.catchIf(isBuildFailed, ({ code }) => Effect.succeed(code)));
+  }).pipe(Effect.catchTag("LoggedError", ({ code }) => Effect.succeed(code)));
 
 /**
  * Build the config and the schema of the app.
@@ -128,12 +132,8 @@ export const runApp = ({
     const metrics = yield* Metrics;
     const configBuild = { chains, rpcs };
 
-    yield* build
-      .databaseDiagnostic({ preBuild })
-      .pipe(failBuild("diagnostic", 75));
-    yield* build
-      .rpcDiagnostic({ configBuild })
-      .pipe(failBuild("diagnostic", 75));
+    yield* build.databaseDiagnostic({ preBuild }).pipe(failBuild("diagnostic"));
+    yield* build.rpcDiagnostic({ configBuild }).pipe(failBuild("diagnostic"));
     const indexingResult = yield* build.executeIndexingFunctions.pipe(
       failBuild("indexing"),
     );
@@ -196,7 +196,7 @@ export const runApp = ({
     if (Exit.isSuccess(result)) return yield* Effect.never;
 
     const error = Cause.squash(result.cause);
-    yield* Effect.logError({ msg: "unhandledRejection", error });
+    yield* logFatalError(error);
     return getExitCode(error);
   });
 
@@ -208,7 +208,7 @@ export const runApp = ({
  */
 export const runIndexing = (
   app: PonderApp,
-): Effect.Effect<void, Error, Db | Metrics | Options> => {
+): Effect.Effect<void, RuntimeError | LoggedError, Db | Metrics | Options> => {
   switch (app.preBuild.ordering) {
     case "omnichain":
       return Effect.scoped(runOmnichain(app));

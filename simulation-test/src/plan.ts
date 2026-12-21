@@ -140,6 +140,7 @@ export type Fault =
         | "not-null-constraint"
         | "record-not-found"
         | "raw-sql-error"
+        | "raw-sql-unique-constraint"
         | "bigint-serialization"
         | "setup-error";
       /** Event name, e.g. `"Token:Transfer"` (ignored for `"setup-error"`). */
@@ -166,10 +167,14 @@ export type Fault =
   | {
       /** Statements of the matching database role fail. */
       kind: "db";
-      error: "unreachable" | "permanent-error";
+      error: "unreachable" | "permanent-error" | "transient";
       message?: string;
       role?: "admin" | "user" | "readonly" | "sync";
       afterReady?: boolean;
+      /** `transient`: the first matching statement that fails, from 1. */
+      hit?: number;
+      /** `transient`: how many matching statements fail. */
+      count?: number;
     }
   | {
       /** The `hit`th call of `tripwire(site)` in Ponder fails, dies, or hangs. */
@@ -789,7 +794,14 @@ const makeScheduler = (
 
 /** Elements of `plan` that fuzzing can regenerate without changing its faults. */
 export const getFuzzableElements = (plan: Plan): Element[] => {
-  const elements: Element[] = ["transport", "scheduler"];
+  const elements: Element[] = ["scheduler"];
+  // Note: `transient` counts statements, whose order depends on the transport.
+  if (
+    plan.faults.some((f) => f.kind === "db" && f.error === "transient") ===
+    false
+  ) {
+    elements.push("transport");
+  }
   if (plan.faults.some((f) => f.kind === "db") === false) {
     elements.push("database");
   }

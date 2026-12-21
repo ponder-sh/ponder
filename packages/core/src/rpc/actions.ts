@@ -2,7 +2,7 @@ import {
   type GetLogsRetryHelperParameters,
   getLogsRetryHelper,
 } from "@ponder/utils";
-import { Data, Effect, Option, Result, Stream } from "effect";
+import { Effect, Option, Result, Stream } from "effect";
 import {
   type Hash,
   type Hex,
@@ -10,11 +10,16 @@ import {
   hexToNumber,
   isHex,
   numberToHex,
-  type RpcError,
   zeroAddress,
   zeroHash,
 } from "viem";
-import { RpcProviderError } from "../internal/errors.js";
+import {
+  BlockNotFoundError,
+  type RpcError,
+  RpcProviderError,
+  TransactionReceiptNotFoundError,
+} from "../internal/errors.js";
+
 import type {
   LightBlock,
   SyncBlock,
@@ -31,24 +36,13 @@ import type { RequestParameters, Rpc } from "./index.js";
 
 export const ADDRESS_CHUNK_SIZE = 50;
 
-/** The provider returned `null` for the block. */
-export class BlockNotFoundError extends Data.TaggedError("BlockNotFoundError")<{
-  blockHash?: Hash;
-  blockNumber?: bigint | string;
-}> {
-  override get message() {
-    return `Block at ${this.blockHash ? `hash "${this.blockHash}"` : `number "${this.blockNumber}"`} could not be found.`;
-  }
-}
-
-/** The provider returned `null` for the transaction receipt. */
-export class TransactionReceiptNotFoundError extends Data.TaggedError(
-  "TransactionReceiptNotFoundError",
-)<{ hash: Hash }> {
-  override get message() {
-    return `Transaction receipt with hash "${this.hash}" could not be found. The Transaction may not be processed on a block yet.`;
-  }
-}
+const toRpcProviderError = (error: unknown): RpcProviderError =>
+  error instanceof RpcProviderError
+    ? error
+    : new RpcProviderError({
+        message: error instanceof Error ? error.message : String(error),
+        cause: error,
+      });
 
 /**
  * Annotate `log` with the log annotations of the request context.
@@ -73,26 +67,33 @@ export const eth_getBlockByNumber = <
   rpc: Rpc,
   params: params,
   context?: Parameters<Rpc["request"]>[1],
-): Effect.Effect<params[1] extends true ? SyncBlock : LightBlock, Error> =>
+): Effect.Effect<params[1] extends true ? SyncBlock : LightBlock, RpcError> =>
   rpc.request({ method: "eth_getBlockByNumber", params }, context).pipe(
-    Effect.flatMap((_block) => {
-      if (!_block) {
-        const blockNumber = isHex(params[0])
-          ? hexToBigInt(params[0])
-          : params[0];
+    Effect.flatMap(
+      (
+        _block,
+      ): Effect.Effect<
+        params[1] extends true ? SyncBlock : LightBlock,
+        RpcError
+      > => {
+        if (!_block) {
+          const blockNumber = isHex(params[0])
+            ? hexToBigInt(params[0])
+            : params[0];
 
-        return Effect.fail(new BlockNotFoundError({ blockNumber }));
-      }
+          return Effect.fail(new BlockNotFoundError({ blockNumber }));
+        }
 
-      return Effect.try({
-        try: () =>
-          standardizeBlock(_block as SyncBlock, {
-            method: "eth_getBlockByNumber",
-            params,
-          }),
-        catch: (error) => error as Error,
-      });
-    }),
+        return Effect.try({
+          try: () =>
+            standardizeBlock(_block as SyncBlock, {
+              method: "eth_getBlockByNumber",
+              params,
+            }),
+          catch: toRpcProviderError,
+        });
+      },
+    ),
   );
 
 /**
@@ -107,21 +108,28 @@ export const eth_getBlockByHash = <
   rpc: Rpc,
   params: params,
   context?: Parameters<Rpc["request"]>[1],
-): Effect.Effect<params[1] extends true ? SyncBlock : LightBlock, Error> =>
+): Effect.Effect<params[1] extends true ? SyncBlock : LightBlock, RpcError> =>
   rpc.request({ method: "eth_getBlockByHash", params }, context).pipe(
-    Effect.flatMap((_block) => {
-      if (!_block)
-        return Effect.fail(new BlockNotFoundError({ blockHash: params[0] }));
+    Effect.flatMap(
+      (
+        _block,
+      ): Effect.Effect<
+        params[1] extends true ? SyncBlock : LightBlock,
+        RpcError
+      > => {
+        if (!_block)
+          return Effect.fail(new BlockNotFoundError({ blockHash: params[0] }));
 
-      return Effect.try({
-        try: () =>
-          standardizeBlock(_block as SyncBlock, {
-            method: "eth_getBlockByHash",
-            params,
-          }),
-        catch: (error) => error as Error,
-      });
-    }),
+        return Effect.try({
+          try: () =>
+            standardizeBlock(_block as SyncBlock, {
+              method: "eth_getBlockByHash",
+              params,
+            }),
+          catch: toRpcProviderError,
+        });
+      },
+    ),
   );
 
 /**
@@ -132,7 +140,7 @@ export const eth_getLogs = (
   rpc: Rpc,
   params: Extract<RequestParameters, { method: "eth_getLogs" }>["params"],
   context?: Parameters<Rpc["request"]>[1],
-): Effect.Effect<SyncLog[], Error> =>
+): Effect.Effect<SyncLog[], RpcError> =>
   Effect.gen(function* () {
     const request: Extract<RequestParameters, { method: "eth_getLogs" }> = {
       method: "eth_getLogs",
@@ -157,7 +165,9 @@ export const eth_getLogs = (
           Effect.flatMap((logs) => {
             if (logs === null || logs === undefined) {
               return Effect.fail(
-                new Error("Received invalid empty eth_getLogs response."),
+                new RpcProviderError({
+                  message: "Received invalid empty eth_getLogs response.",
+                }),
               );
             }
 
@@ -169,7 +179,7 @@ export const eth_getLogs = (
 
     return yield* Effect.try({
       try: () => standardizeLogs(responses.flat(), request),
-      catch: (error) => error as Error,
+      catch: toRpcProviderError,
     });
   });
 
@@ -207,7 +217,7 @@ export const eth_getLogsWithPagination = (
   },
 ): Stream.Stream<
   { logs: SyncLog[]; fromBlock: number; toBlock: number },
-  Error
+  RpcError
 > => {
   const { address, topics } = params[0];
   const endBlock = hexToNumber(params[0].toBlock);
@@ -216,7 +226,7 @@ export const eth_getLogsWithPagination = (
   return Stream.paginate<
     number,
     { logs: SyncLog[]; fromBlock: number; toBlock: number },
-    Error
+    RpcError
   >(hexToNumber(params[0].fromBlock), (cursor) =>
     Effect.gen(function* () {
       if (cursor > endBlock) return [[], Option.none()] as const;
@@ -247,7 +257,7 @@ export const eth_getLogsWithPagination = (
 
         const getLogsErrorResponse = getLogsRetryHelper({
           params,
-          error: error as RpcError,
+          error,
         });
 
         if (getLogsErrorResponse.shouldRetry === false) {
@@ -304,26 +314,28 @@ export const eth_getTransactionReceipt = (
     { method: "eth_getTransactionReceipt" }
   >["params"],
   context?: Parameters<Rpc["request"]>[1],
-): Effect.Effect<SyncTransactionReceipt, Error> =>
+): Effect.Effect<SyncTransactionReceipt, RpcError> =>
   rpc.request({ method: "eth_getTransactionReceipt", params }, context).pipe(
-    Effect.flatMap((receipt) => {
-      if (!receipt) {
-        return Effect.fail(
-          new TransactionReceiptNotFoundError({
-            hash: params[0],
-          }),
-        );
-      }
+    Effect.flatMap(
+      (receipt): Effect.Effect<SyncTransactionReceipt, RpcError> => {
+        if (!receipt) {
+          return Effect.fail(
+            new TransactionReceiptNotFoundError({
+              hash: params[0],
+            }),
+          );
+        }
 
-      return Effect.try({
-        try: () =>
-          standardizeTransactionReceipts([receipt], {
-            method: "eth_getTransactionReceipt",
-            params,
-          })[0]!,
-        catch: (error) => error as Error,
-      });
-    }),
+        return Effect.try({
+          try: () =>
+            standardizeTransactionReceipts([receipt], {
+              method: "eth_getTransactionReceipt",
+              params,
+            })[0]!,
+          catch: toRpcProviderError,
+        });
+      },
+    ),
   );
 
 /**
@@ -336,12 +348,14 @@ export const eth_getBlockReceipts = (
     { method: "eth_getBlockReceipts" }
   >["params"],
   context?: Parameters<Rpc["request"]>[1],
-): Effect.Effect<SyncTransactionReceipt[], Error> =>
+): Effect.Effect<SyncTransactionReceipt[], RpcError> =>
   rpc.request({ method: "eth_getBlockReceipts", params }, context).pipe(
     Effect.flatMap((receipts) => {
       if (receipts === null || receipts === undefined) {
         return Effect.fail(
-          new Error("Received invalid empty eth_getBlockReceipts response."),
+          new RpcProviderError({
+            message: "Received invalid empty eth_getBlockReceipts response.",
+          }),
         );
       }
 
@@ -351,7 +365,7 @@ export const eth_getBlockReceipts = (
             method: "eth_getBlockReceipts",
             params,
           }),
-        catch: (error) => error as Error,
+        catch: toRpcProviderError,
       });
     }),
   );
@@ -382,7 +396,7 @@ export const eth_getTransactionReceipts = (
       { method: "eth_getBlockReceipts" | "eth_getTransactionReceipt" }
     >;
   }[],
-  Error
+  RpcError
 > =>
   Effect.gen(function* () {
     const { blockHash, transactionHashes } = params;
@@ -453,14 +467,15 @@ export const debug_traceBlockByNumber = (
     { method: "debug_traceBlockByNumber" }
   >["params"],
   context?: Parameters<Rpc["request"]>[1],
-): Effect.Effect<SyncTrace[], Error> =>
+): Effect.Effect<SyncTrace[], RpcError> =>
   rpc.request({ method: "debug_traceBlockByNumber", params }, context).pipe(
     Effect.flatMap((traces) => {
       if (traces === null || traces === undefined) {
         return Effect.fail(
-          new Error(
-            "Received invalid empty debug_traceBlockByNumber response.",
-          ),
+          new RpcProviderError({
+            message:
+              "Received invalid empty debug_traceBlockByNumber response.",
+          }),
         );
       }
 
@@ -507,7 +522,7 @@ export const debug_traceBlockByNumber = (
             }),
           );
         },
-        catch: (error) => error as Error,
+        catch: toRpcProviderError,
       });
     }),
   );
@@ -522,12 +537,14 @@ export const debug_traceBlockByHash = (
     { method: "debug_traceBlockByHash" }
   >["params"],
   context?: Parameters<Rpc["request"]>[1],
-): Effect.Effect<SyncTrace[], Error> =>
+): Effect.Effect<SyncTrace[], RpcError> =>
   rpc.request({ method: "debug_traceBlockByHash", params }, context).pipe(
     Effect.flatMap((traces) => {
       if (traces === null || traces === undefined) {
         return Effect.fail(
-          new Error("Received invalid empty debug_traceBlockByHash response."),
+          new RpcProviderError({
+            message: "Received invalid empty debug_traceBlockByHash response.",
+          }),
         );
       }
 
@@ -574,7 +591,7 @@ export const debug_traceBlockByHash = (
             }),
           );
         },
-        catch: (error) => error as Error,
+        catch: toRpcProviderError,
       });
     }),
   );
@@ -592,26 +609,24 @@ export const validateTransactionsAndBlock = (
   Effect.suspend(() => {
     for (const [index, transaction] of block.transactions.entries()) {
       if (block.hash !== transaction.blockHash) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The transaction at index ${index} of the 'block.transactions' array has a 'transaction.blockHash' of ${transaction.blockHash}, but the block itself has a 'block.hash' of ${block.hash}.`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(request),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The transaction at index ${index} of the 'block.transactions' array has a 'transaction.blockHash' of ${transaction.blockHash}, but the block itself has a 'block.hash' of ${block.hash}.`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(request),
+          ],
+        });
         return Effect.fail(error);
       }
 
       if (block.number !== transaction.blockNumber) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The transaction at index ${index} of the 'block.transactions' array has a 'transaction.blockNumber' of ${transaction.blockNumber} (${hexToNumber(transaction.blockNumber)}), but the block itself has a 'block.number' of ${block.number} (${hexToNumber(block.number)}).`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(request),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The transaction at index ${index} of the 'block.transactions' array has a 'transaction.blockNumber' of ${transaction.blockNumber} (${hexToNumber(transaction.blockNumber)}), but the block itself has a 'block.number' of ${block.number} (${hexToNumber(block.number)}).`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(request),
+          ],
+        });
         return Effect.fail(error);
       }
     }
@@ -642,54 +657,50 @@ export const validateLogsAndBlock = (
 
     for (const log of logs) {
       if (block.hash !== log.blockHash) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) has a 'log.blockHash' of ${log.blockHash}, but the associated block has a 'block.hash' of ${block.hash}.`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(blockRequest),
-          requestText(logsRequest),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) has a 'log.blockHash' of ${log.blockHash}, but the associated block has a 'block.hash' of ${block.hash}.`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(blockRequest),
+            requestText(logsRequest),
+          ],
+        });
         return Effect.fail(error);
       }
 
       if (block.number !== log.blockNumber) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) has a 'log.blockNumber' of ${log.blockNumber} (${hexToNumber(log.blockNumber)}), but the associated block has a 'block.number' of ${block.number} (${hexToNumber(block.number)}).`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(blockRequest),
-          requestText(logsRequest),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) has a 'log.blockNumber' of ${log.blockNumber} (${hexToNumber(log.blockNumber)}), but the associated block has a 'block.number' of ${block.number} (${hexToNumber(block.number)}).`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(blockRequest),
+            requestText(logsRequest),
+          ],
+        });
         return Effect.fail(error);
       }
 
       if (log.transactionHash !== zeroHash) {
         const transaction = transactionByIndex.get(log.transactionIndex);
         if (transaction === undefined) {
-          const error = new RpcProviderError(
-            `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) has a 'log.transactionIndex' of ${log.transactionIndex} (${hexToNumber(log.transactionIndex)}), but the associated 'block.transactions' array does not contain a transaction matching that 'transactionIndex'.`,
-          );
-          error.meta = [
-            "Please report this error to the RPC operator.",
-            requestText(blockRequest),
-            requestText(logsRequest),
-          ];
-          error.stack = undefined;
+          const error = new RpcProviderError({
+            message: `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) has a 'log.transactionIndex' of ${log.transactionIndex} (${hexToNumber(log.transactionIndex)}), but the associated 'block.transactions' array does not contain a transaction matching that 'transactionIndex'.`,
+            meta: [
+              "Please report this error to the RPC operator.",
+              requestText(blockRequest),
+              requestText(logsRequest),
+            ],
+          });
           return Effect.fail(error);
         } else if (transaction.hash !== log.transactionHash) {
-          const error = new RpcProviderError(
-            `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) matches a transaction in the associated 'block.transactions' array by 'transactionIndex' ${log.transactionIndex} (${hexToNumber(log.transactionIndex)}), but the log has a 'log.transactionHash' of ${log.transactionHash} while the transaction has a 'transaction.hash' of ${transaction.hash}.`,
-          );
-          error.meta = [
-            "Please report this error to the RPC operator.",
-            requestText(blockRequest),
-            requestText(logsRequest),
-          ];
-          error.stack = undefined;
+          const error = new RpcProviderError({
+            message: `Inconsistent RPC response data. The log with 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}) matches a transaction in the associated 'block.transactions' array by 'transactionIndex' ${log.transactionIndex} (${hexToNumber(log.transactionIndex)}), but the log has a 'log.transactionHash' of ${log.transactionHash} while the transaction has a 'transaction.hash' of ${transaction.hash}.`,
+            meta: [
+              "Please report this error to the RPC operator.",
+              requestText(blockRequest),
+              requestText(logsRequest),
+            ],
+          });
           return Effect.fail(error);
         }
       }
@@ -716,15 +727,14 @@ export const validateTracesAndBlock = (
     const transactionHashes = new Set(block.transactions.map((t) => t.hash));
     for (const [index, trace] of traces.entries()) {
       if (transactionHashes.has(trace.transactionHash) === false) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The top-level trace at array index ${index} has a 'transactionHash' of ${trace.transactionHash}, but the associated 'block.transactions' array does not contain a transaction matching that hash.`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(blockRequest),
-          requestText(tracesRequest),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The top-level trace at array index ${index} has a 'transactionHash' of ${trace.transactionHash}, but the associated 'block.transactions' array does not contain a transaction matching that hash.`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(blockRequest),
+            requestText(tracesRequest),
+          ],
+        });
         return Effect.fail(error);
       }
     }
@@ -756,53 +766,49 @@ export const validateReceiptsAndBlock = (
 
     for (const [index, receipt] of receipts.entries()) {
       if (block.hash !== receipt.blockHash) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The receipt at array index ${index} has a 'receipt.blockHash' of ${receipt.blockHash}, but the associated block has a 'block.hash' of ${block.hash}.`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(blockRequest),
-          requestText(receiptsRequest),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The receipt at array index ${index} has a 'receipt.blockHash' of ${receipt.blockHash}, but the associated block has a 'block.hash' of ${block.hash}.`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(blockRequest),
+            requestText(receiptsRequest),
+          ],
+        });
         return Effect.fail(error);
       }
 
       if (block.number !== receipt.blockNumber) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The receipt at array index ${index} has a 'receipt.blockNumber' of ${receipt.blockNumber} (${hexToNumber(receipt.blockNumber)}), but the associated block has a 'block.number' of ${block.number} (${hexToNumber(block.number)}).`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(blockRequest),
-          requestText(receiptsRequest),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The receipt at array index ${index} has a 'receipt.blockNumber' of ${receipt.blockNumber} (${hexToNumber(receipt.blockNumber)}), but the associated block has a 'block.number' of ${block.number} (${hexToNumber(block.number)}).`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(blockRequest),
+            requestText(receiptsRequest),
+          ],
+        });
         return Effect.fail(error);
       }
 
       const transaction = transactionByIndex.get(receipt.transactionIndex);
       if (transaction === undefined) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The receipt at array index ${index} has a 'receipt.transactionIndex' of ${receipt.transactionIndex} (${hexToNumber(receipt.transactionIndex)}), but the associated 'block.transactions' array does not contain a transaction matching that 'transactionIndex'.`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(blockRequest),
-          requestText(receiptsRequest),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The receipt at array index ${index} has a 'receipt.transactionIndex' of ${receipt.transactionIndex} (${hexToNumber(receipt.transactionIndex)}), but the associated 'block.transactions' array does not contain a transaction matching that 'transactionIndex'.`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(blockRequest),
+            requestText(receiptsRequest),
+          ],
+        });
         return Effect.fail(error);
       } else if (transaction.hash !== receipt.transactionHash) {
-        const error = new RpcProviderError(
-          `Inconsistent RPC response data. The receipt at array index ${index} matches a transaction in the associated 'block.transactions' array by 'transactionIndex' ${receipt.transactionIndex} (${hexToNumber(receipt.transactionIndex)}), but the receipt has a 'receipt.transactionHash' of ${receipt.transactionHash} while the transaction has a 'transaction.hash' of ${transaction.hash}.`,
-        );
-        error.meta = [
-          "Please report this error to the RPC operator.",
-          requestText(blockRequest),
-          requestText(receiptsRequest),
-        ];
-        error.stack = undefined;
+        const error = new RpcProviderError({
+          message: `Inconsistent RPC response data. The receipt at array index ${index} matches a transaction in the associated 'block.transactions' array by 'transactionIndex' ${receipt.transactionIndex} (${hexToNumber(receipt.transactionIndex)}), but the receipt has a 'receipt.transactionHash' of ${receipt.transactionHash} while the transaction has a 'transaction.hash' of ${transaction.hash}.`,
+          meta: [
+            "Please report this error to the RPC operator.",
+            requestText(blockRequest),
+            requestText(receiptsRequest),
+          ],
+        });
         return Effect.fail(error);
       }
     }
@@ -811,15 +817,14 @@ export const validateReceiptsAndBlock = (
       receiptsRequest.method === "eth_getBlockReceipts" &&
       block.transactions.length !== receipts.length
     ) {
-      const error = new RpcProviderError(
-        `Inconsistent RPC response data. The receipts array has length ${receipts.length}, but the associated 'block.transactions' array has length ${block.transactions.length}.`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(blockRequest),
-        requestText(receiptsRequest),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Inconsistent RPC response data. The receipts array has length ${receipts.length}, but the associated 'block.transactions' array has length ${block.transactions.length}.`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(blockRequest),
+          requestText(receiptsRequest),
+        ],
+      });
       return Effect.fail(error);
     }
     return Effect.void;
@@ -868,58 +873,54 @@ export const standardizeBlock = <
 ): block extends SyncBlock ? SyncBlock : SyncBlockHeader => {
   // required properties
   if (block.hash === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'block.hash' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: "Invalid RPC response: 'block.hash' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (block.number === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'block.number' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: "Invalid RPC response: 'block.number' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (block.timestamp === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'block.timestamp' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: "Invalid RPC response: 'block.timestamp' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (block.logsBloom === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'block.logsBloom' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: "Invalid RPC response: 'block.logsBloom' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (block.parentHash === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'block.parentHash' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message:
+        "Invalid RPC response: 'block.parentHash' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
 
@@ -965,25 +966,23 @@ export const standardizeBlock = <
   }
 
   if (hexToBigInt(block.number) > PG_BIGINT_MAX) {
-    const error = new RpcProviderError(
-      `Invalid RPC response: 'block.number' (${hexToBigInt(block.number)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: `Invalid RPC response: 'block.number' (${hexToBigInt(block.number)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (hexToBigInt(block.timestamp) > PG_BIGINT_MAX) {
-    const error = new RpcProviderError(
-      `Invalid RPC response: 'block.timestamp' (${hexToBigInt(block.timestamp)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: `Invalid RPC response: 'block.timestamp' (${hexToBigInt(block.timestamp)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
 
@@ -996,9 +995,14 @@ export const standardizeBlock = <
     return block as block extends SyncBlock ? SyncBlock : SyncBlockHeader;
   } else {
     if (block.transactions === undefined) {
-      throw new Error(
-        "Invalid RPC response: 'block.transactions' is a required property",
-      );
+      throw new RpcProviderError({
+        message:
+          "Invalid RPC response: 'block.transactions' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
     }
 
     block.transactions = standardizeTransactions(
@@ -1042,14 +1046,13 @@ export const standardizeTransactions = (
 
   for (const transaction of transactions) {
     if (transactionIds.has(transaction.transactionIndex)) {
-      const error = new RpcProviderError(
-        `Inconsistent RPC response data. The 'block.transactions' array contains two objects with a 'transactionIndex' of ${transaction.transactionIndex} (${hexToNumber(transaction.transactionIndex)}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Inconsistent RPC response data. The 'block.transactions' array contains two objects with a 'transactionIndex' of ${transaction.transactionIndex} (${hexToNumber(transaction.transactionIndex)}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     } else {
       transactionIds.add(transaction.transactionIndex);
@@ -1057,58 +1060,58 @@ export const standardizeTransactions = (
 
     // required properties
     if (transaction.hash === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'transaction.hash' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'transaction.hash' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (transaction.transactionIndex === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'transaction.transactionIndex' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'transaction.transactionIndex' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (transaction.blockNumber === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'transaction.blockNumber' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'transaction.blockNumber' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (transaction.blockHash === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'transaction.blockHash' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'transaction.blockHash' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (transaction.from === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'transaction.from' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'transaction.from' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
 
@@ -1145,36 +1148,33 @@ export const standardizeTransactions = (
     }
 
     if (hexToBigInt(transaction.blockNumber) > PG_BIGINT_MAX) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'transaction.blockNumber' (${hexToBigInt(transaction.blockNumber)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'transaction.blockNumber' (${hexToBigInt(transaction.blockNumber)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (hexToBigInt(transaction.transactionIndex) > BigInt(PG_INTEGER_MAX)) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'transaction.transactionIndex' (${hexToBigInt(transaction.transactionIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'transaction.transactionIndex' (${hexToBigInt(transaction.transactionIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (hexToBigInt(transaction.nonce) > BigInt(PG_INTEGER_MAX)) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'transaction.nonce' (${hexToBigInt(transaction.nonce)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'transaction.nonce' (${hexToBigInt(transaction.nonce)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
   }
@@ -1208,15 +1208,13 @@ export const standardizeLogs = (
   const logIds = new Set<string>();
   for (const log of logs) {
     if (logIds.has(`${log.blockNumber}_${log.logIndex}`)) {
-      const error = new RpcProviderError(
-        `Inconsistent RPC response data. The logs array contains two objects with 'blockNumber' ${log.blockNumber} (${hexToNumber(log.blockNumber)}) and 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Inconsistent RPC response data. The logs array contains two objects with 'blockNumber' ${log.blockNumber} (${hexToNumber(log.blockNumber)}) and 'logIndex' ${log.logIndex} (${hexToNumber(log.logIndex)}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     } else {
       logIds.add(`${log.blockNumber}_${log.logIndex}`);
@@ -1224,69 +1222,64 @@ export const standardizeLogs = (
 
     // required properties
     if (log.blockNumber === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'log.blockNumber' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'log.blockNumber' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (log.logIndex === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'log.logIndex' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: "Invalid RPC response: 'log.logIndex' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (log.blockHash === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'log.blockHash' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: "Invalid RPC response: 'log.blockHash' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (log.address === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'log.address' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: "Invalid RPC response: 'log.address' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (log.topics === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'log.topics' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: "Invalid RPC response: 'log.topics' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (log.data === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'log.data' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: "Invalid RPC response: 'log.data' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (log.transactionHash === undefined) {
@@ -1302,36 +1295,33 @@ export const standardizeLogs = (
     }
 
     if (hexToBigInt(log.blockNumber) > PG_BIGINT_MAX) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'log.blockNumber' (${hexToBigInt(log.blockNumber)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'log.blockNumber' (${hexToBigInt(log.blockNumber)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (hexToBigInt(log.transactionIndex) > BigInt(PG_INTEGER_MAX)) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'log.transactionIndex' (${hexToBigInt(log.transactionIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'log.transactionIndex' (${hexToBigInt(log.transactionIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (hexToBigInt(log.logIndex) > BigInt(PG_INTEGER_MAX)) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'log.logIndex' (${hexToBigInt(log.logIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'log.logIndex' (${hexToBigInt(log.logIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
   }
@@ -1366,47 +1356,44 @@ export const standardizeTrace = (
 ): SyncTrace => {
   // required properties
   if (trace.transactionHash === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'trace.transactionHash' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message:
+        "Invalid RPC response: 'trace.transactionHash' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (trace.trace.type === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'trace.type' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: "Invalid RPC response: 'trace.type' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (trace.trace.from === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'trace.from' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: "Invalid RPC response: 'trace.from' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
   if (trace.trace.input === undefined) {
-    const error = new RpcProviderError(
-      "Invalid RPC response: 'trace.input' is a required property",
-    );
-    error.meta = [
-      "Please report this error to the RPC operator.",
-      requestText(request),
-    ];
-    error.stack = undefined;
+    const error = new RpcProviderError({
+      message: "Invalid RPC response: 'trace.input' is a required property",
+      meta: [
+        "Please report this error to the RPC operator.",
+        requestText(request),
+      ],
+    });
     throw error;
   }
 
@@ -1455,14 +1442,13 @@ export const standardizeTransactionReceipts = (
   const receiptIds = new Set<string>();
   for (const receipt of receipts) {
     if (receiptIds.has(receipt.transactionHash)) {
-      const error = new RpcProviderError(
-        `Inconsistent RPC response data. The receipts array contains two objects with a 'transactionHash' of ${receipt.transactionHash}.`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Inconsistent RPC response data. The receipts array contains two objects with a 'transactionHash' of ${receipt.transactionHash}.`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     } else {
       receiptIds.add(receipt.transactionHash);
@@ -1470,69 +1456,68 @@ export const standardizeTransactionReceipts = (
 
     // required properties
     if (receipt.blockHash === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'receipt.blockHash' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'receipt.blockHash' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (receipt.blockNumber === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'receipt.blockNumber' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'receipt.blockNumber' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (receipt.transactionHash === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'receipt.transactionHash' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'receipt.transactionHash' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (receipt.transactionIndex === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'receipt.transactionIndex' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'receipt.transactionIndex' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (receipt.from === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'receipt.from' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: "Invalid RPC response: 'receipt.from' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (receipt.status === undefined) {
-      const error = new RpcProviderError(
-        "Invalid RPC response: 'receipt.status' is a required property",
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message:
+          "Invalid RPC response: 'receipt.status' is a required property",
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
 
@@ -1565,25 +1550,23 @@ export const standardizeTransactionReceipts = (
     }
 
     if (hexToBigInt(receipt.blockNumber) > PG_BIGINT_MAX) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'receipt.blockNumber' (${hexToBigInt(receipt.blockNumber)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'receipt.blockNumber' (${hexToBigInt(receipt.blockNumber)}) is larger than the maximum allowed value (${PG_BIGINT_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
     if (hexToBigInt(receipt.transactionIndex) > BigInt(PG_INTEGER_MAX)) {
-      const error = new RpcProviderError(
-        `Invalid RPC response: 'receipt.transactionIndex' (${hexToBigInt(receipt.transactionIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
-      );
-      error.meta = [
-        "Please report this error to the RPC operator.",
-        requestText(request),
-      ];
-      error.stack = undefined;
+      const error = new RpcProviderError({
+        message: `Invalid RPC response: 'receipt.transactionIndex' (${hexToBigInt(receipt.transactionIndex)}) is larger than the maximum allowed value (${PG_INTEGER_MAX}).`,
+        meta: [
+          "Please report this error to the RPC operator.",
+          requestText(request),
+        ],
+      });
       throw error;
     }
   }

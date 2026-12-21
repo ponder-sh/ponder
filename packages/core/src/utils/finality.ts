@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { hexToNumber, numberToHex } from "viem";
+import type { RpcError } from "../internal/errors.js";
 import type { Chain, LightBlock } from "../internal/types.js";
 import { eth_getBlockByNumber } from "../rpc/actions.js";
 import type { Rpc } from "../rpc/index.js";
@@ -27,7 +28,7 @@ export const getFinalizedBlock = ({
   rpc: Rpc;
   latestBlock: LightBlock;
   lowerBound?: LightBlock;
-}): Effect.Effect<LightBlock, Error> =>
+}): Effect.Effect<LightBlock, RpcError> =>
   Effect.gen(function* () {
     const { reorgWindow } = chain;
     if (reorgWindow === 0) return latestBlock;

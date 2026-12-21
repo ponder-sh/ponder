@@ -6,7 +6,7 @@ import type { DbClient } from "../database/db.js";
 import { onchainTable } from "../drizzle/onchain.js";
 import type { IndexingErrorHandler, Schema } from "../internal/types.js";
 import { createIndexingCache } from "./cache.js";
-import { createIndexingStore } from "./index.js";
+import { createIndexingStore, formatQueryMeta } from "./index.js";
 
 /**
  * Indexing store backed only by the in-memory cache. Without a crash recovery
@@ -87,4 +87,18 @@ test("update applies $onUpdateFn", async () => {
 
   const row = await db.find(account, { address: zeroAddress });
   expect(row?.balance).toBe(10n);
+});
+
+test("formatQueryMeta indents the query", () => {
+  expect(formatQueryMeta("\n  select *\nfrom x\n")).toMatchInlineSnapshot(`
+    "Query:
+      select *
+      from x"
+  `);
+});
+
+test("formatQueryMeta truncates a long query", () => {
+  const meta = formatQueryMeta(`select '${"a".repeat(2_000)}'`);
+  expect(meta.length).toBeLessThan(1_100);
+  expect(meta.endsWith("... (1009 more characters)")).toBe(true);
 });

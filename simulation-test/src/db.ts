@@ -1,15 +1,30 @@
 import { Effect, Exit, Semaphore, Stream } from "effect";
 import type { DbTransports } from "../../packages/core/src/database/db.js";
-import type { DbTransport } from "../../packages/core/src/database/transport.js";
-import { NonRetryableUserError } from "../../packages/core/src/internal/errors.js";
+import {
+  type DbTransport,
+  toDbError,
+} from "../../packages/core/src/database/transport.js";
+import {
+  type DbError,
+  DbQueryError,
+} from "../../packages/core/src/internal/errors.js";
 import type { DbFault, Plan } from "./plan.js";
 import { Rng } from "./random.js";
 import type { SimScheduler } from "./scheduler.js";
 
-/** A failure the simulation injected. Ponder retries it like a Postgres error. */
-export class InjectedDbError extends Error {
-  override name = "InjectedDbError";
-}
+/** An error like the ones that `pg` throws: from the server with a SQLSTATE `code`, else from the connection. */
+const driverError = (message: string, code?: string) =>
+  toDbError(
+    Object.assign(
+      new Error(message),
+      code === undefined
+        ? {}
+        : code.startsWith("E")
+          ? { code }
+          : // Note: The server ends the connection with a 57P01.
+            { severity: code === "57P01" ? "FATAL" : "ERROR", code },
+    ),
+  );
 
 /** Wall-clock time before the next statement may start while one waits on a lock. */
 const LOCK_WAIT_MS = 2_000;
@@ -137,30 +152,56 @@ export const makeSimDb = ({
   /** The app was killed: its statements fail without retries. */
   let isKilled = false;
 
-  const checkFault = (role: Role) =>
+  /** Matching statements seen by each `transient` fault. */
+  const transientHits = new Map<DbFault, number>();
+
+  const checkFault = (role: Role): Effect.Effect<void, DbError> =>
     Effect.suspend(() => {
       if (isKilled) {
         return Effect.fail(
-          new NonRetryableUserError("Process killed by the simulation"),
+          new DbQueryError({
+            message: "Process killed by the simulation",
+            code: undefined,
+          }),
         );
       }
       for (const fault of dbFaults) {
         if (fault.error === "unreachable") {
           onFault?.(fault);
           return Effect.fail(
-            new Error(
+            driverError(
               fault.message ??
                 "connect ECONNREFUSED 127.0.0.1:5432 (injected by the simulation)",
+              "ECONNREFUSED",
             ),
           );
         }
         if (
-          fault.error === "permanent-error" &&
-          (fault.role === undefined || fault.role === role) &&
-          (fault.afterReady !== true || isReady())
+          (fault.role !== undefined && fault.role !== role) ||
+          (fault.afterReady === true && isReady() === false)
         ) {
+          continue;
+        }
+        if (fault.error === "permanent-error") {
           onFault?.(fault);
-          return Effect.fail(new Error(fault.message ?? "Permanent DB error"));
+          return Effect.fail(
+            driverError(fault.message ?? "Permanent DB error"),
+          );
+        }
+        if (fault.error === "transient") {
+          const hit = (transientHits.get(fault) ?? 0) + 1;
+          transientHits.set(fault, hit);
+          const first = fault.hit ?? 1;
+          if (hit >= first && hit < first + (fault.count ?? 1)) {
+            onFault?.(fault);
+            return Effect.fail(
+              driverError(
+                fault.message ??
+                  "terminating connection due to administrator command (injected by the simulation)",
+                "57P01",
+              ),
+            );
+          }
         }
       }
       return Effect.void;
@@ -257,7 +298,7 @@ export const makeSimDb = ({
               );
               if ("exit" in begin) {
                 // Note: BEGIN failed.
-                return yield* begin.exit as Exit.Exit<A, E | unknown>;
+                return yield* begin.exit as Exit.Exit<A, E | DbError>;
               }
 
               const exit = yield* Effect.exit(
@@ -266,8 +307,9 @@ export const makeSimDb = ({
                     if (rng.bool(transactionErrorRate)) {
                       stats.transactionErrors++;
                       return Effect.fail(
-                        new InjectedDbError(
+                        driverError(
                           `deadlock detected in ${role} transaction (injected by the simulation)`,
+                          "40P01",
                         ) as unknown as E,
                       );
                     }

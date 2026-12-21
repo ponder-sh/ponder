@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { satisfies } from "semver";
+import { getExitCode, LoggedError } from "../../internal/errors.js";
 import { Metrics } from "../../internal/metrics.js";
 import { Options } from "../../internal/options.js";
 
@@ -36,29 +37,15 @@ export const setVersionInfo = Effect.gen(function* () {
   }
 });
 
-/** A build stage failed, and `Build failed` was logged. */
-export class BuildFailed {
-  constructor(
-    readonly error: Error,
-    readonly code: number,
-  ) {}
-}
-
-export const isBuildFailed = (error: unknown): error is BuildFailed =>
-  error instanceof BuildFailed;
-
-/**
- * Log `Build failed` when the build stage fails, and fail with
- * {@link BuildFailed}.
- */
+/** Log `Build failed` and fail with a {@link LoggedError}. */
 export const failBuild =
-  (stage: string, code = 1) =>
-  <A, R>(effect: Effect.Effect<A, Error, R>) =>
+  (stage: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, LoggedError, R> =>
     effect.pipe(
       Effect.catch((error) =>
         Effect.andThen(
           Effect.logError({ msg: "Build failed", stage, error }),
-          Effect.fail(new BuildFailed(error, code)),
+          Effect.fail(new LoggedError({ code: getExitCode(error) })),
         ),
       ),
     );

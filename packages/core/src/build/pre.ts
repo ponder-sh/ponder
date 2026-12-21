@@ -108,9 +108,8 @@ export const safeBuildPre = ({
 }) =>
   Effect.try({
     try: () => buildPre({ config, options }),
-    catch: (_error) => {
-      const buildError = new BuildError((_error as Error).message);
-      buildError.stack = undefined;
-      return buildError;
-    },
+    catch: (_error) =>
+      _error instanceof BuildError
+        ? _error
+        : new BuildError({ message: (_error as Error).message }),
   });

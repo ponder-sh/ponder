@@ -11,7 +11,7 @@ import {
   finalizeMultichain,
   revertMultichain,
 } from "../database/actions.js";
-import { Db } from "../database/db.js";
+import { Db, isRetryableInTransaction } from "../database/db.js";
 import {
   getPonderCheckpointTable,
   getPonderMetaTable,
@@ -19,7 +19,7 @@ import {
 import { getLiveQueryTempTableName } from "../drizzle/onchain.js";
 import {
   InvalidEventAccessError,
-  NonRetryableUserError,
+  type RuntimeError,
 } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import type { Options } from "../internal/options.js";
@@ -74,7 +74,7 @@ export const runMultichain = ({
   schemaBuild: SchemaBuild;
   indexingBuild: IndexingBuild;
   crashRecoveryCheckpoint: CrashRecoveryCheckpoint;
-}): Effect.Effect<void, Error, Db | Options | Metrics | Scope.Scope> =>
+}): Effect.Effect<void, RuntimeError, Db | Options | Metrics | Scope.Scope> =>
   Effect.gen(function* () {
     const db = yield* Db;
     const metrics = yield* Metrics;
@@ -364,10 +364,7 @@ export const runMultichain = ({
                         syncStore,
                         events,
                       });
-                    } else if (
-                      error instanceof NonRetryableUserError ===
-                      false
-                    ) {
+                    } else if (isRetryableInTransaction(error)) {
                       yield* Effect.logWarning({
                         msg: "Failed to index block range",
                         chain: chain.name,
@@ -595,7 +592,7 @@ export const runMultichain = ({
                     Effect.gen(function* () {
                       indexingCache.clear();
 
-                      if (error instanceof NonRetryableUserError === false) {
+                      if (isRetryableInTransaction(error)) {
                         yield* Effect.logWarning({
                           msg: "Failed to index block",
                           chain: chain.name,

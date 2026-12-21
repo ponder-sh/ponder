@@ -3,31 +3,10 @@
     {
       "pretty": [
         "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=2",
-        "RawSqlError: relation \"definitely_nonexistent_table_xyz\" does not exist",
-        "",
-        "Event arguments:",
-        "  from    0x330043427c48fecad3d52de72292f04fc36c14d1",
-        "  to      0x964a7c7d3e79583d5d7eaa8a920508aeead87c44",
-        "  value   738739000000000000",
-        "Log:",
-        "  index     1",
-        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
-        "Transaction:",
-        "  hash   0xb2f7aaee217a9f4a7e7f0ca80f3ded106b1a74a9163fbbd39c29dab70ed42b31",
-        "  from   0x330043427c48fecad3d52de72292f04fc36c14d1",
-        "  to     0x964a7c7d3e79583d5d7eaa8a920508aeead87c44",
-        "Block:",
-        "  hash        0x6a782817b93df2f256fd16e82cd7f4b7a64db95c4ed52c903d31f621a00d8034",
-        "  number      2",
-        "  timestamp   1735689564"
-      ],
-      "run": 0
-    },
-    {
-      "pretty": [
-        "ERROR unhandledRejection",
-        "RawSqlError: relation \"definitely_nonexistent_table_xyz\" does not exist",
-        "",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:Transfer\"",
+        "caused by: RawSqlError: relation \"definitely_nonexistent_table_xyz\" does not exist",
+        "Query:",
+        "  SELECT * FROM definitely_nonexistent_table_xyz",
         "Event arguments:",
         "  from    0x330043427c48fecad3d52de72292f04fc36c14d1",
         "  to      0x964a7c7d3e79583d5d7eaa8a920508aeead87c44",
@@ -64,9 +43,14 @@
       "run": 0
     },
     {
-      "fields": {},
+      "fields": {
+        "block_number": 2,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:Transfer"
+      },
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Error while processing event",
       "run": 0
     }
   ],

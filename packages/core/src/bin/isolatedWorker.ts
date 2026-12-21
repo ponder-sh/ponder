@@ -2,6 +2,7 @@ import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { createBuild } from "../build/index.js";
 import { Db, makeDb, makeDbTransports } from "../database/db.js";
+import { getExitCode } from "../internal/errors.js";
 import { layerLogger } from "../internal/logger.js";
 import { IsolatedMetricsService, Metrics } from "../internal/metrics.js";
 import { Options } from "../internal/options.js";
@@ -11,6 +12,7 @@ import type {
 } from "../internal/types.js";
 import { createRpcs } from "../rpc/index.js";
 import { runIsolated } from "../runtime/isolated.js";
+import { logFatalError } from "./utils/exit.js";
 
 export type IsolatedWorkerData = {
   options: Options["Service"];
@@ -24,7 +26,8 @@ export type IsolatedWorkerMessage =
   | { type: "ready"; chainId: number }
   /** A chain completed, or, without `chainId`, every chain completed. */
   | { type: "done"; chainId?: number }
-  | { type: "error"; error: { name: string; message: string; stack?: string } };
+  /** The worker thread logged an error that stops Ponder. */
+  | { type: "error"; code: 1 | 75 };
 
 const postMessage = (message: IsolatedWorkerMessage) =>
   parentPort!.postMessage(message);
@@ -148,7 +151,14 @@ const services = Layer.mergeAll(
 );
 
 const fiber = Effect.runFork(
-  Effect.scoped(isolatedWorker(data)).pipe(Effect.provide(services)),
+  Effect.scoped(isolatedWorker(data)).pipe(
+    Effect.tapCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.void
+        : logFatalError(Cause.squash(cause)),
+    ),
+    Effect.provide(services),
+  ),
 );
 
 // Note: The main thread kills the worker thread when it shuts down.
@@ -164,9 +174,5 @@ fiber.addObserver((exit) => {
 
   if (Cause.hasInterruptsOnly(exit.cause)) return;
 
-  const error = Cause.squash(exit.cause) as Error;
-  postMessage({
-    type: "error",
-    error: { name: error.name, message: error.message, stack: error.stack },
-  });
+  postMessage({ type: "error", code: getExitCode(Cause.squash(exit.cause)) });
 });

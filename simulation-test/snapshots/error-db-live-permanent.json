@@ -2,8 +2,8 @@
   "errors": [
     {
       "pretty": [
-        "ERROR unhandledRejection",
-        "Error: terminating connection due to administrator command"
+        "ERROR Database error",
+        "DbTransientError: terminating connection due to administrator command"
       ],
       "run": 0
     }
@@ -41,7 +41,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Database error",
       "run": 0
     }
   ],

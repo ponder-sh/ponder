@@ -1,0 +1,100 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=0",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:Transfer\"",
+        "caused by: ContractFunctionExecutionError: An unknown RPC error occurred.",
+        "",
+        "Raw Call Arguments:",
+        "  to:    0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "  data:  0x70a08231000000000000000000000000dafa538feb13cb26f93a2e659434f9dacdbb158e",
+        " ",
+        "Contract Call:",
+        "  address:   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "  function:  balanceOf(address account)",
+        "  args:               (0xdafa538feb13cb26f93a2e659434f9dacdbb158e)",
+        "",
+        "Docs: https://viem.sh/docs/contract/readContract",
+        "Details: Failed 'eth_call' request to sim-mainnet-0 with HTTP 500: Internal Server Error",
+        "Version: viem@2.35.0",
+        "Event arguments:",
+        "  from    0x12e5fe9e0d6555284933d39bd7b360bd6ab1d787",
+        "  to      0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  value   859048000000000000",
+        "Log:",
+        "  index     3",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0xe6cc4529ec4c47c42c332a57f0452e0aeb21098ab1db8abd7198949ecc6e0929",
+        "  from   0x12e5fe9e0d6555284933d39bd7b360bd6ab1d787",
+        "  to     0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Block:",
+        "  hash        0x5ca4eb0a056530b2689e1c69c0262661e48839b248f9b52c0ce2809f7faa443c",
+        "  number      0",
+        "  timestamp   1735689570"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 1,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "endpoint": "/health"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {
+        "block_number": 0,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:Transfer"
+      },
+      "level": "error",
+      "msg": "Error while processing event",
+      "run": 0
+    }
+  ],
+  "status": {
+    "metrics": {}
+  },
+  "tables": {
+    "app0": {
+      "sim_checkpoint": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_client": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_composite": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_entity": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_transfer": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    }
+  }
+}

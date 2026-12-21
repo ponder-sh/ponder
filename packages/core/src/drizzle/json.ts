@@ -9,10 +9,7 @@ import {
   PgColumn,
   PgColumnBuilder,
 } from "drizzle-orm/pg-core";
-import {
-  type BaseError,
-  BigIntSerializationError,
-} from "../internal/errors.js";
+import { BigIntSerializationError } from "../internal/errors.js";
 
 export type PgJsonBuilderInitial<TName extends string> = PgJsonBuilder<{
   name: TName;
@@ -57,17 +54,19 @@ export class PgJson<
     try {
       return JSON.stringify(value);
     } catch (_error) {
-      let error = _error as Error;
+      const error = _error as Error;
       if (
         // node error message
         error?.message?.includes("Do not know how to serialize a BigInt") ||
         // bun error message
         error?.message?.includes("cannot serialize BigInt")
       ) {
-        error = new BigIntSerializationError(error.message);
-        (error as BaseError).meta.push(
-          "Hint:\n  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
-        );
+        throw new BigIntSerializationError({
+          message: error.message,
+          meta: [
+            "Hint:\n  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
+          ],
+        });
       }
 
       throw error;
@@ -132,17 +131,19 @@ export class PgJsonb<
     try {
       return JSON.stringify(value);
     } catch (_error) {
-      let error = _error as Error;
+      const error = _error as Error;
       if (
         // node error message
         error?.message?.includes("Do not know how to serialize a BigInt") ||
         // bun error message
         error?.message?.includes("cannot serialize BigInt")
       ) {
-        error = new BigIntSerializationError(error.message);
-        (error as BaseError).meta.push(
-          "Hint:\n  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
-        );
+        throw new BigIntSerializationError({
+          message: error.message,
+          meta: [
+            "Hint:\n  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
+          ],
+        });
       }
 
       throw error;

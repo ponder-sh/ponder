@@ -2,7 +2,7 @@
   "errors": [
     {
       "pretty": [
-        "ERROR uncaughtException",
+        "ERROR Database migration failed",
         "MigrationError: Schema \"app0\" was previously used by a different Ponder app. Drop the schema first, or use a different schema. Read more: https://ponder.sh/docs/database#database-schema"
       ],
       "run": 1
@@ -46,7 +46,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "uncaughtException",
+      "msg": "Database migration failed",
       "run": 1
     }
   ],

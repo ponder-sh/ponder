@@ -12,7 +12,7 @@ import {
 } from "viem";
 import type { Factory } from "../config/address.js";
 import type { Config } from "../config/index.js";
-import { BuildError } from "../internal/errors.js";
+import { BuildError, isKnownPonderError } from "../internal/errors.js";
 import type {
   BlockFilter,
   Chain,
@@ -133,9 +133,10 @@ export const buildIndexingFunctions = ({
           ).pipe(
             Effect.mapError(
               (e) =>
-                new Error(
-                  `Unable to fetch "latest" block for chain '${chain.name}':\n${e.message}`,
-                ),
+                new BuildError({
+                  message: `Unable to fetch "latest" block for chain '${chain.name}'`,
+                  cause: e,
+                }),
             ),
           );
 
@@ -1118,11 +1119,17 @@ export function buildConfig({ config }: { config: Config }): {
   return { chains, logs };
 }
 
-const toBuildError = (error: Error) => {
-  const buildError = new BuildError(error.message);
-  buildError.stack = undefined;
-  return buildError;
-};
+const toBuildError = (error: unknown): BuildError =>
+  error instanceof BuildError
+    ? error
+    : new BuildError({
+        message: error instanceof Error ? error.message : String(error),
+        cause: isKnownPonderError(error)
+          ? error
+          : error instanceof Error
+            ? error.cause
+            : undefined,
+      });
 
 export const safeBuildIndexingFunctions = (
   params: Parameters<typeof buildIndexingFunctions>[0],

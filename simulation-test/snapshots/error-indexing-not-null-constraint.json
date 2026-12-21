@@ -3,36 +3,8 @@
     {
       "pretty": [
         "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=0",
-        "NotNullConstraintError: Column 'sim_entity.count' violates not-null constraint.",
-        "",
-        "db.insert arguments:",
-        "  key           fault:not-null",
-        "  chainId       1",
-        "  count         null",
-        "  lastEventId   173568956000000000000000010000000000000000000000000000000450000000000000000",
-        "Event arguments:",
-        "  from    0x0000000000000000000000000000000000000000",
-        "  to      0x0000000000000000000000000000000000000000",
-        "  value   990542000000000000",
-        "Log:",
-        "  index     0",
-        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
-        "Transaction:",
-        "  hash   0xc9c881e616e0a6f8cea72eea6d901079bf0a2383300b2c2d77d3352f53c8d864",
-        "  from   0x330043427c48fecad3d52de72292f04fc36c14d1",
-        "  to     0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
-        "Block:",
-        "  hash        0x8e4cb12f4e5e1ff8889cf91c41a3dfaf041154f2b4f759c33980ca9f59643470",
-        "  number      0",
-        "  timestamp   1735689560"
-      ],
-      "run": 0
-    },
-    {
-      "pretty": [
-        "ERROR unhandledRejection",
-        "NotNullConstraintError: Column 'sim_entity.count' violates not-null constraint.",
-        "",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:Transfer\"",
+        "caused by: NotNullConstraintError: Column 'sim_entity.count' violates not-null constraint.",
         "db.insert arguments:",
         "  key           fault:not-null",
         "  chainId       1",
@@ -74,9 +46,14 @@
       "run": 0
     },
     {
-      "fields": {},
+      "fields": {
+        "block_number": 0,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:Transfer"
+      },
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Error while processing event",
       "run": 0
     }
   ],

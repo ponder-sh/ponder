@@ -9,6 +9,7 @@ import {
   getPonderCheckpointTable,
   getPonderMetaTable,
 } from "../database/index.js";
+import { ServerStartError } from "../internal/errors.js";
 import { externalIo } from "../internal/io.js";
 import { Metrics } from "../internal/metrics.js";
 import type { Options } from "../internal/options.js";
@@ -29,7 +30,11 @@ export type Server = {
  */
 export const makeServer = (
   apiBuild: ApiBuild,
-): Effect.Effect<Server, Error, Db | Metrics | Options | Scope.Scope> =>
+): Effect.Effect<
+  Server,
+  ServerStartError,
+  Db | Metrics | Options | Scope.Scope
+> =>
   Effect.gen(function* () {
     const db = yield* Db;
     const metrics = yield* Metrics;
@@ -186,15 +191,12 @@ export const makeServer = (
 
 /**
  * Create a Node.js server for `hono` and wait until it listens.
- *
- * @dev The server has no `error` listener, so an error such as `EADDRINUSE` is
- * an uncaught exception.
  */
 const listen = (
   hono: Hono,
   apiBuild: ApiBuild,
-): Effect.Effect<http.Server, Error> =>
-  Effect.callback<http.Server>((resume) => {
+): Effect.Effect<http.Server, ServerStartError> =>
+  Effect.callback<http.Server, ServerStartError>((resume) => {
     const httpServer = serve(
       {
         fetch: hono.fetch,
@@ -205,8 +207,25 @@ const listen = (
         // https://nodejs.org/api/net.html#serverlistenport-host-backlog-callback
         hostname: apiBuild.hostname,
       },
-      () => resume(Effect.succeed(httpServer as http.Server)),
+      () => {
+        httpServer.off("error", onError);
+        resume(Effect.succeed(httpServer as http.Server));
+      },
     );
+
+    const onError = (error: Error) => {
+      resume(
+        Effect.fail(
+          new ServerStartError({
+            message: `Failed to start HTTP server on port ${apiBuild.port}: ${error.message}`,
+            port: apiBuild.port,
+            hostname: apiBuild.hostname,
+            cause: error,
+          }),
+        ),
+      );
+    };
+    httpServer.once("error", onError);
 
     // Note: Only runs if the timeout interrupts the start. Once the server
     // listens, `close` stops it.
@@ -217,7 +236,13 @@ const listen = (
     Effect.timeoutOrElse({
       duration: 5_000,
       orElse: () =>
-        Effect.fail(new Error("HTTP server failed to start within 5 seconds.")),
+        Effect.fail(
+          new ServerStartError({
+            message: "HTTP server failed to start within 5 seconds.",
+            port: apiBuild.port,
+            hostname: apiBuild.hostname,
+          }),
+        ),
     }),
   );
 

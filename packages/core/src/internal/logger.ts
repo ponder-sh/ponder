@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import {
   type Cause,
   Effect,
@@ -10,6 +11,7 @@ import pc from "picocolors";
 import { type DestinationStream, type LevelWithSilent, pino } from "pino";
 import type { Prettify } from "../types/utils.js";
 import { formatEta } from "../utils/format.js";
+import { describeError, getErrorSpec, isViemError } from "./errors.js";
 
 export type LogMode = "pretty" | "json";
 export type LogLevel = Prettify<LevelWithSilent>;
@@ -29,14 +31,33 @@ export type LogLevel = Prettify<LevelWithSilent>;
 export type LogMessage = {
   msg: string;
   duration?: number;
-  error?: Error;
+  error?: unknown;
 } & Record<string, unknown>;
+
+export type SerializedError = {
+  name: string;
+  message: string;
+  /** The `_tag` of a Ponder error. */
+  tag?: string;
+  /** The SQLSTATE, JSON-RPC, or system error code. */
+  code?: string | number;
+  /** The HTTP status. */
+  status?: number;
+  /** The user stack, or the raw stack of an unknown error. */
+  stack?: string;
+  where?: string;
+  meta?: string;
+  cause?: SerializedError;
+};
 
 type Log = {
   // Pino properties
   level: 60 | 50 | 40 | 30 | 20 | 10;
   time: number;
-} & LogMessage;
+  msg: string;
+  duration?: number;
+  error?: SerializedError;
+} & Record<string, unknown>;
 
 const PRINT_KEYS = "PRINT_KEYS";
 const INTERNAL_KEYS = [
@@ -68,6 +89,190 @@ const pinoLevels = {
   Trace: "trace",
 } as const satisfies Record<EffectLogLevel.Severity, LevelWithSilent>;
 
+const MAX_CAUSE_DEPTH = 16;
+
+const formatHeader = (name: string, message: string): string =>
+  message !== "" ? `${name}: ${message}` : name;
+
+/** The stack of `error` without its embedded `caused by:` sections, under a header line. */
+const formatRawStack = (
+  name: string,
+  message: string,
+  rawStack: string,
+): string | undefined => {
+  const lines = rawStack.split("\n");
+  const firstFrameIndex = lines.findIndex((line) => /^\s+at /.test(line));
+  if (firstFrameIndex === -1) return undefined;
+
+  const frameLines: string[] = [];
+  for (let i = firstFrameIndex; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (/^caused by:/i.test(line)) break;
+    frameLines.push(line);
+  }
+  if (frameLines.length === 0) return undefined;
+  return `${formatHeader(name, message)}\n${frameLines.join("\n")}`;
+};
+
+/** Serialize an error and its causes; only user stacks and unknown errors print a stack. */
+export const serializeError = (
+  error: unknown,
+  seen = new Set<unknown>(),
+  depth = 0,
+  suppressRawStack = false,
+): SerializedError => {
+  try {
+    return serializeNode(error, seen, depth, suppressRawStack);
+  } catch (e) {
+    return {
+      name: "Error",
+      message: `[Unserializable error: ${e instanceof Error ? e.message : "unknown"}]`,
+    };
+  }
+};
+
+const serializeNode = (
+  error: unknown,
+  seen: Set<unknown>,
+  depth: number,
+  suppressRawStack: boolean,
+): SerializedError => {
+  if (typeof error !== "object" || error === null) {
+    return { name: "Error", message: String(error) };
+  }
+  if (seen.has(error)) return { name: "Error", message: "[Circular]" };
+  if (depth > MAX_CAUSE_DEPTH) {
+    return { name: "Error", message: "[More causes not shown]" };
+  }
+  seen.add(error);
+
+  const e = error as Record<string, unknown>;
+  const name =
+    typeof e.name === "string" && e.name !== ""
+      ? e.name
+      : typeof e._tag === "string" && e._tag !== ""
+        ? e._tag
+        : "Error";
+  let code =
+    typeof e.code === "string" || typeof e.code === "number"
+      ? e.code
+      : undefined;
+  let status = typeof e.status === "number" ? e.status : undefined;
+  const tag = typeof e._tag === "string" ? e._tag : undefined;
+  let message = describeError(error);
+  // Note: An `AggregateError` from a failed connection has an empty message.
+  if (message === "" && Array.isArray(e.errors)) {
+    message = e.errors.map(describeError).join("; ");
+  }
+  if (message === "" && code !== undefined) message = String(code);
+
+  // Note: Driver and socket errors print no stack under an I/O boundary error, but bugs do.
+  const isBug =
+    ["TypeError", "RangeError", "ReferenceError"].includes(name) &&
+    code === undefined &&
+    e.cause === undefined;
+
+  const spec = getErrorSpec(error);
+  let stack: string | undefined;
+  if (typeof e.userStack === "string" && e.userStack !== "") {
+    stack = e.userStack;
+  } else if (
+    (suppressRawStack && isBug === false) ||
+    spec !== undefined ||
+    (isViemError(error) && depth > 0)
+  ) {
+    stack = undefined;
+  } else if (typeof e.stack === "string" && e.stack !== "") {
+    stack = formatRawStack(name, message, e.stack);
+  }
+
+  const where =
+    typeof e.where === "string" && e.where !== "" ? e.where : undefined;
+
+  let meta: string | undefined;
+  if (Array.isArray(e.meta)) {
+    const joined = e.meta
+      .filter((m): m is string => typeof m === "string" && m !== "")
+      .join("\n");
+    if (joined !== "") meta = joined;
+  } else if (typeof e.meta === "string" && e.meta !== "") {
+    meta = e.meta;
+  }
+
+  // Note: The message of a viem error includes the details of its viem causes.
+  let next = e.cause;
+  if (isViemError(error)) {
+    while (isViemError(next)) next = (next as { cause?: unknown }).cause;
+  }
+
+  let cause: SerializedError | undefined;
+  if (next !== undefined) {
+    const serializedCause = serializeError(
+      next,
+      seen,
+      depth + 1,
+      suppressRawStack || spec?.ioBoundary === true,
+    );
+    const isRedundant =
+      serializedCause.stack === undefined &&
+      serializedCause.where === undefined &&
+      serializedCause.meta === undefined &&
+      serializedCause.message !== "" &&
+      (message === serializedCause.message ||
+        message.includes(`: ${serializedCause.message}`));
+    if (isRedundant) {
+      code ??= serializedCause.code;
+      status ??= serializedCause.status;
+    }
+    cause = isRedundant ? serializedCause.cause : serializedCause;
+  }
+
+  return {
+    name,
+    message,
+    ...(tag !== undefined ? { tag } : {}),
+    ...(code !== undefined ? { code } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(stack !== undefined ? { stack } : {}),
+    ...(where !== undefined ? { where } : {}),
+    ...(meta !== undefined ? { meta } : {}),
+    ...(cause !== undefined ? { cause } : {}),
+  };
+};
+
+/** Format a {@link SerializedError} and its `cause` chain for pretty console logs. */
+export const formatSerializedError = (
+  error: SerializedError,
+  color: boolean,
+  isCause = false,
+): string => {
+  const parts: string[] = [];
+  const prefix = isCause ? "caused by: " : "";
+
+  const body =
+    error.stack !== undefined
+      ? color
+        ? error.stack
+        : stripVTControlCharacters(error.stack)
+      : formatHeader(error.name, error.message);
+
+  parts.push(`${prefix}${body}`);
+
+  if (error.where !== undefined) {
+    parts.push(`where: ${error.where}`);
+  }
+
+  if (error.cause !== undefined) {
+    parts.push(formatSerializedError(error.cause, color, true));
+  }
+
+  if (error.meta !== undefined) {
+    parts.push(error.meta);
+  }
+
+  return parts.join("\n");
+};
+
 /**
  * Create a logger that writes Effect logs with Ponder's format.
  *
@@ -83,7 +288,7 @@ export function createLogger({
 }: {
   level: LogLevel;
   mode?: LogMode;
-  /** Where pretty mode writes each line, `console.log` by default. */
+  /** Where each line is written, `console.log` in pretty mode by default. */
   write?: (line: string) => void;
   color?: boolean;
 }): Logger.Logger<unknown, void> {
@@ -94,12 +299,7 @@ export function createLogger({
     },
   };
 
-  const errorSerializer = pino.stdSerializers.wrapErrorSerializer((error) => {
-    error.meta = Array.isArray(error.meta) ? error.meta.join("\n") : error.meta;
-    // @ts-expect-error
-    error.type = undefined;
-    return error;
-  });
+  const errorSerializer = (error: unknown) => serializeError(error);
 
   let logger: pino.Logger;
   /** The time of the log being written, from the `Clock` of its fiber. */
@@ -118,13 +318,21 @@ export function createLogger({
       stream,
     );
   } else {
-    logger = pino({
+    const pinoOptions = {
       level,
       serializers: { error: errorSerializer },
       // Removes "pid" and "hostname" properties from the log.
       base: undefined,
       timestamp,
-    });
+    };
+    logger =
+      write !== undefined
+        ? pino(pinoOptions, {
+            write(logString: string) {
+              write(logString);
+            },
+          })
+        : pino(pinoOptions);
   }
 
   return Logger.make(({ message, logLevel, cause, fiber, date }) => {
@@ -268,18 +476,7 @@ const format = (log: Log, color: boolean) => {
   }
 
   if (log.error) {
-    if (log.error.stack) {
-      prettyLog.push(log.error.stack);
-    } else {
-      prettyLog.push(`${log.error.name}: ${log.error.message}`);
-    }
-
-    if (typeof log.error === "object" && "where" in log.error) {
-      prettyLog.push(`where: ${log.error.where as string}`);
-    }
-    if (typeof log.error === "object" && "meta" in log.error) {
-      prettyLog.push(log.error.meta as string);
-    }
+    prettyLog.push(formatSerializedError(log.error, color));
   }
   return prettyLog.join("\n");
 };

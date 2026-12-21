@@ -28,6 +28,7 @@ import {
   getReorgTriggerName,
   getViewsLiveQueryNotifyTriggerName,
 } from "../drizzle/onchain.js";
+import type { DbError } from "../internal/errors.js";
 import type {
   NamespaceBuild,
   PreBuild,
@@ -397,7 +398,7 @@ export const revertOmnichain = (
     tables: Table[];
   },
   context?: QueryOptions,
-): Effect.Effect<number[], Error> =>
+): Effect.Effect<number[], DbError> =>
   Effect.gen(function* () {
     if (tables.length === 0) return [];
 
@@ -470,7 +471,7 @@ export const revertMultichain = (
     tables: Table[];
   },
   context?: QueryOptions,
-): Effect.Effect<number[], Error> =>
+): Effect.Effect<number[], DbError> =>
   Effect.gen(function* () {
     if (tables.length === 0) return [];
 

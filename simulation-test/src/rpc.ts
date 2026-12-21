@@ -11,10 +11,12 @@ import {
   RpcHttpError,
   RpcNetworkError,
   RpcResponseError,
-  type RpcSubscribeTransport,
   RpcTimeoutError,
-  type RpcTransport,
   type RpcTransportError,
+} from "../../packages/core/src/internal/errors.js";
+import type {
+  RpcSubscribeTransport,
+  RpcTransport,
 } from "../../packages/core/src/rpc/transport.js";
 import { WebSocketClosedError } from "../../packages/core/src/rpc/webSocket.js";
 import type { ChainView, Frame, SimBlock, SimChain, SimLog } from "./chain.js";

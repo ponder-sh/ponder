@@ -9,11 +9,17 @@ import {
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { Effect, Result } from "effect";
 import type { DbClient } from "../database/db.js";
+import { isTransactionAborted, toDbError } from "../database/transport.js";
 import { getPrimaryKeyColumns } from "../drizzle/index.js";
 import { getColumnCasing } from "../drizzle/kit/index.js";
 import { getPartitionName } from "../drizzle/onchain.js";
-import { addErrorMeta, toErrorMeta } from "../indexing/index.js";
-import { DelayedInsertError } from "../internal/errors.js";
+import { toErrorMeta } from "../indexing/index.js";
+import {
+  addErrorMeta,
+  type DbError,
+  DbTransientError,
+  DelayedInsertError,
+} from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import { Options } from "../internal/options.js";
 import type {
@@ -21,6 +27,7 @@ import type {
   Event,
   SchemaBuild,
 } from "../internal/types.js";
+import { decodeCheckpoint } from "../utils/checkpoint.js";
 import { dedupe } from "../utils/dedupe.js";
 import { prettyPrint } from "../utils/print.js";
 import { startClockEffect } from "../utils/timer.js";
@@ -46,7 +53,7 @@ export type IndexingCache = {
   get: (params: {
     table: Table;
     key: object;
-  }) => Row | null | Effect.Effect<Row | null, Error>;
+  }) => Row | null | Effect.Effect<Row | null, DbError>;
   /**
    * Sets the entry for `table` with `key` to `row`.
    */
@@ -62,17 +69,19 @@ export type IndexingCache = {
   delete: (params: {
     table: Table;
     key: object;
-  }) => Effect.Effect<boolean, Error>;
+  }) => Effect.Effect<boolean, DbError>;
   /**
    * Writes all temporary data to the database.
    *
    * @param params.tableNames - If provided, only flush the tables in the set.
    */
-  flush: (params?: { tableNames?: Set<string> }) => Effect.Effect<void, Error>;
+  flush: (params?: {
+    tableNames?: Set<string>;
+  }) => Effect.Effect<void, DbError | DelayedInsertError>;
   /**
    * Predict and load rows that will be accessed in the next event batch.
    */
-  prefetch: (params: { events: Event[] }) => Effect.Effect<void, Error>;
+  prefetch: (params: { events: Event[] }) => Effect.Effect<void, DbError>;
   /**
    * Marks the cache as incomplete.
    */
@@ -364,15 +373,36 @@ export const createIndexingCache = ({
      * Copy `rows` into the table. Fails when a row can't be serialized, so
      * that the flush recovers from the error and finds the row.
      */
-    const copy = (table: Table, rows: Row[], includeSchema = true) =>
+    const copy = (
+      table: Table,
+      rows: Row[],
+      { includeSchema = true, isRecovery = false } = {},
+    ) =>
       Effect.try({
         try: () => getCopyText(table, rows),
-        catch: (error) => error as Error,
+        catch: toDbError,
       }).pipe(
         Effect.tap(() => Effect.yieldNow),
-        Effect.flatMap((text) =>
-          client.copy(getCopyTarget(table, chainId, includeSchema), text),
-        ),
+        Effect.flatMap((text) => {
+          const result = client.copy(
+            getCopyTarget(table, chainId, includeSchema),
+            text,
+          );
+          // Note: A failed copy is retried, unless the recovery finds the row that failed.
+          return isRecovery
+            ? result
+            : Effect.mapError(
+                result,
+                (error): DbError =>
+                  new DbTransientError({
+                    message: error.message,
+                    code: "code" in error ? error.code : undefined,
+                    where: "where" in error ? error.where : undefined,
+                    cause: error.cause,
+                    meta: error.meta,
+                  }),
+              );
+        }),
       );
 
     const indexingCache: IndexingCache = {
@@ -610,7 +640,7 @@ export const createIndexingCache = ({
                   yield* copy(
                     table,
                     updateValues.map(({ row }) => row),
-                    false,
+                    { includeSchema: false },
                   );
                   yield* client.query((db) => db.execute(updateQuery), context);
                   yield* client.query(
@@ -680,7 +710,7 @@ export const createIndexingCache = ({
            * find the exact row that caused the error. PGlite always takes the fast path
            * because it doesn't support delayed insert errors.
            */
-          const recoverFlushError = (flushError: Error) =>
+          const recoverFlushError = (flushError: DbError) =>
             Effect.gen(function* () {
               yield* client.query(
                 (db) => db.execute("ROLLBACK to flush"),
@@ -721,6 +751,7 @@ export const createIndexingCache = ({
                         yield* copy(
                           table,
                           values.map(({ row }) => row),
+                          { isRecovery: true },
                         );
 
                         yield* client.query(
@@ -776,7 +807,7 @@ export const createIndexingCache = ({
                         yield* copy(
                           table,
                           values.map(({ row }) => row),
-                          false,
+                          { includeSchema: false, isRecovery: true },
                         );
 
                         yield* client.query(
@@ -784,11 +815,6 @@ export const createIndexingCache = ({
                           context,
                         );
                       }),
-                  );
-
-                  yield* client.query(
-                    (db) => db.execute(`TRUNCATE TABLE "${target}"`),
-                    context,
                   );
 
                   if (result.status === "error") {
@@ -801,6 +827,11 @@ export const createIndexingCache = ({
                       duration: yield* endClock,
                     });
                   }
+
+                  yield* client.query(
+                    (db) => db.execute(`TRUNCATE TABLE "${target}"`),
+                    context,
+                  );
                 }
               }
 
@@ -823,10 +854,15 @@ export const createIndexingCache = ({
                 (table) => Effect.result(flushTable(table)),
                 { concurrency: "unbounded" },
               );
-              for (const result of results) {
-                if (Result.isFailure(result)) {
-                  return yield* Effect.fail(result.failure);
-                }
+              const failures = results
+                .filter(Result.isFailure)
+                .map((result) => result.failure);
+              if (failures.length > 0) {
+                return yield* Effect.fail(
+                  failures.find(
+                    (error) => isTransactionAborted(error) === false,
+                  ) ?? failures[0]!,
+                );
               }
 
               yield* client.query((db) => db.execute("RELEASE flush"), context);
@@ -1043,13 +1079,28 @@ const failDelayedInsert = ({
   type: "insert" | "update";
   table: Table;
   row: BufferEntry;
-  cause: Error;
+  cause: DbError;
   rowCount: number;
   duration: number;
 }) =>
   Effect.gen(function* () {
-    const error = new DelayedInsertError(cause.message);
-    error.stack = undefined;
+    const eventContext = row.metadata.event
+      ? {
+          event: row.metadata.event.eventCallback.name,
+          chain: row.metadata.event.chain.name,
+          chainId: row.metadata.event.chain.id,
+          blockNumber: Number(
+            decodeCheckpoint(row.metadata.event.checkpoint).blockNumber,
+          ),
+        }
+      : undefined;
+
+    const error = new DelayedInsertError({
+      message: `Failed to ${type} row in table "${getTableName(table)}"`,
+      cause,
+      eventContext,
+      meta: [],
+    });
 
     addErrorMeta(
       error,

@@ -3,33 +3,8 @@
     {
       "pretty": [
         "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=0",
-        "BigIntSerializationError: JSON.stringify cannot serialize BigInt.",
-        "",
-        "Hint:",
-        "  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
-        "Event arguments:",
-        "  from    0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
-        "  to      0x12e5fe9e0d6555284933d39bd7b360bd6ab1d787",
-        "  value   937377000000000000",
-        "Log:",
-        "  index     0",
-        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
-        "Transaction:",
-        "  hash   0xa279ec6ceeba56afbc71b291ecad7231ea460528f8ec084a12e1a8005966c5bc",
-        "  from   0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
-        "  to     0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
-        "Block:",
-        "  hash        0xef7167a5e2ca62bbcf60cfc2c4819910aedfe2e26f9933a31b6963e42d206c6e",
-        "  number      0",
-        "  timestamp   1735689560"
-      ],
-      "run": 0
-    },
-    {
-      "pretty": [
-        "ERROR unhandledRejection",
-        "BigIntSerializationError: JSON.stringify cannot serialize BigInt.",
-        "",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:Transfer\"",
+        "caused by: BigIntSerializationError: JSON.stringify cannot serialize BigInt.",
         "Hint:",
         "  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
         "Event arguments:",
@@ -68,9 +43,14 @@
       "run": 0
     },
     {
-      "fields": {},
+      "fields": {
+        "block_number": 0,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:Transfer"
+      },
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Error while processing event",
       "run": 0
     }
   ],

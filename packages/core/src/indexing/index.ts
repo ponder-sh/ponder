@@ -4,7 +4,10 @@ import type { Abi, Address } from "viem";
 import type { IndexingCache } from "../indexing-store/cache.js";
 import type { IndexingStore } from "../indexing-store/index.js";
 import {
-  BaseError,
+  type DbRetryableError,
+  DbTransientError,
+  DbUnknownError,
+  DelayedInsertError,
   IndexingFunctionError,
   InvalidEventAccessError,
 } from "../internal/errors.js";
@@ -85,7 +88,10 @@ export type Context = {
 
 export type Indexing = {
   /** Run the setup functions. */
-  processSetupEvents: Effect.Effect<void, Error>;
+  processSetupEvents: Effect.Effect<
+    void,
+    IndexingFunctionError | DelayedInsertError | DbRetryableError
+  >;
   /**
    * Run the indexing functions of a batch of backfill events, and resolve the
    * event properties that the indexing functions access.
@@ -96,11 +102,23 @@ export type Indexing = {
   processHistoricalEvents: (params: {
     events: Event[];
     updateIndexingSeconds: (event: Event, chain: Chain) => void;
-  }) => Effect.Effect<void, Error>;
+  }) => Effect.Effect<
+    void,
+    | IndexingFunctionError
+    | DelayedInsertError
+    | InvalidEventAccessError
+    | DbRetryableError
+  >;
   /** Run the indexing functions of the events of a live block. */
   processRealtimeEvents: (params: {
     events: Event[];
-  }) => Effect.Effect<void, Error>;
+  }) => Effect.Effect<
+    void,
+    | IndexingFunctionError
+    | DelayedInsertError
+    | InvalidEventAccessError
+    | DbRetryableError
+  >;
 };
 
 export const getEventCount = (
@@ -258,36 +276,59 @@ export const createIndexing = ({
       return Result.isFailure(result) ? result.failure : undefined;
     };
 
-    /** Log the error of an indexing function, and fail with it. */
+    /** Enrich the error of an indexing function with stack trace and event metadata, and fail with a typed error. */
     const failIndexingFunction = (
       error: Error,
       event: Event | SetupEvent,
       eventName: string,
-    ): Effect.Effect<never, Error> =>
+    ): Effect.Effect<
+      never,
+      IndexingFunctionError | DelayedInsertError | DbRetryableError
+    > =>
       Effect.gen(function* () {
-        addStackTrace(error, options);
-        addErrorMeta(error, toErrorMeta(event));
-
-        const decodedCheckpoint = decodeCheckpoint(event.checkpoint);
-        yield* Effect.logError({
-          msg: "Error while processing event",
-          event: eventName,
-          chain: event.chain.name,
-          chain_id: event.chain.id,
-          block_number: decodedCheckpoint.blockNumber,
-          error,
-        });
+        // The transaction retries it.
+        if (
+          error instanceof DbTransientError ||
+          error instanceof DbUnknownError
+        ) {
+          return yield* Effect.fail(error);
+        }
 
         metrics.hasError = true;
 
+        // It already carries the metadata of the event that buffered the row.
+        if (
+          error instanceof DelayedInsertError &&
+          error.eventContext !== undefined
+        ) {
+          return yield* Effect.fail(error);
+        }
+
+        addStackTrace(error, options);
+        const decodedCheckpoint = decodeCheckpoint(event.checkpoint);
+        const eventMeta = toErrorMeta(event);
+
         return yield* Effect.fail(
-          error instanceof BaseError
-            ? error
-            : new IndexingFunctionError(error.message),
+          new IndexingFunctionError({
+            message: `Failed to execute indexing function "${eventName}"`,
+            eventContext: {
+              event: eventName,
+              chain: event.chain.name,
+              chainId: event.chain.id,
+              blockNumber: Number(decodedCheckpoint.blockNumber),
+            },
+            cause: error,
+            meta: eventMeta !== undefined ? [eventMeta] : [],
+          }),
         );
       });
 
-    const executeSetup = (event: SetupEvent): Effect.Effect<void, Error> =>
+    const executeSetup = (
+      event: SetupEvent,
+    ): Effect.Effect<
+      void,
+      IndexingFunctionError | DelayedInsertError | DbRetryableError
+    > =>
       Effect.gen(function* () {
         setChain(event.chain);
 
@@ -312,7 +353,15 @@ export const createIndexing = ({
         );
       });
 
-    const executeEvent = (event: Event): Effect.Effect<void, Error> =>
+    const executeEvent = (
+      event: Event,
+    ): Effect.Effect<
+      void,
+      | IndexingFunctionError
+      | DelayedInsertError
+      | InvalidEventAccessError
+      | DbRetryableError
+    > =>
       Effect.gen(function* () {
         setChain(event.chain);
         // @ts-expect-error
@@ -722,6 +771,7 @@ export const createIndexing = ({
             const event = events[i]!;
 
             client.event = event;
+            indexingCache.event = event;
 
             yield* executeEvent(event);
 
@@ -794,7 +844,7 @@ export const createEventProxy = <
           profile.resolved = false;
           resetFilterInclude(eventName);
           // @ts-expect-error
-          const error = new InvalidEventAccessError(`${type}.${prop}`);
+          const error = new InvalidEventAccessError({ key: `${type}.${prop}` });
           indexingErrorHandler.setRetryableError(error);
           throw error;
         }
@@ -826,7 +876,7 @@ export const createEventProxy = <
           profile.resolved = false;
           resetFilterInclude(eventName);
           // @ts-expect-error
-          const error = new InvalidEventAccessError(`${type}.${prop}`);
+          const error = new InvalidEventAccessError({ key: `${type}.${prop}` });
           indexingErrorHandler.setRetryableError(error);
           throw error;
         }
@@ -851,7 +901,7 @@ export const createEventProxy = <
           profile.resolved = false;
           resetFilterInclude(eventName);
           // @ts-expect-error
-          const error = new InvalidEventAccessError(`${type}.${prop}`);
+          const error = new InvalidEventAccessError({ key: `${type}.${prop}` });
           indexingErrorHandler.setRetryableError(error);
           throw error;
         }
@@ -936,25 +986,6 @@ export const toErrorMeta = (
     default: {
       return undefined;
     }
-  }
-};
-
-export const addErrorMeta = (error: unknown, meta: string | undefined) => {
-  // If error isn't an object we can modify, do nothing
-  if (typeof error !== "object" || error === null) return;
-  if (meta === undefined) return;
-
-  try {
-    const errorObj = error as { meta?: unknown };
-    // If meta exists and is an array, try to add to it
-    if (Array.isArray(errorObj.meta)) {
-      errorObj.meta = [...errorObj.meta, meta];
-    } else {
-      // Otherwise set meta to be a new array with the meta string
-      errorObj.meta = [meta];
-    }
-  } catch {
-    // Ignore errors
   }
 };
 

@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { Context, HonoRequest } from "hono";
 import { addStackTrace } from "../indexing/addStackTrace.js";
-import type { BaseError } from "../internal/errors.js";
+import { ServerError } from "../internal/errors.js";
 import { Options } from "../internal/options.js";
 import { prettyPrint } from "../utils/print.js";
 
@@ -10,32 +10,33 @@ export const onError = (
   c: Context,
 ): Effect.Effect<Response, never, Options> =>
   Effect.gen(function* () {
-    const error = _error as BaseError;
-
-    // Find the filename where the error occurred
+    // Find the filename where the error occurred from the original stack.
     const regex = /(\S+\.(?:js|ts|mjs|cjs)):\d+:\d+/;
-    const matches = error.stack?.match(regex);
+    const matches = _error.stack?.match(regex);
     const errorFile = (() => {
       if (!matches?.[0]) return undefined;
-      const path = matches[0].trim();
-      if (path.startsWith("(")) {
-        return path.slice(1);
-      } else if (path.startsWith("file://")) {
-        return path.slice(7);
+      const filePath = matches[0].trim();
+      if (filePath.startsWith("(")) {
+        return filePath.slice(1);
+      } else if (filePath.startsWith("file://")) {
+        return filePath.slice(7);
       }
-      return path;
+      return filePath;
     })();
 
-    addStackTrace(error, yield* Options);
+    addStackTrace(_error, yield* Options);
 
-    error.meta = Array.isArray(error.meta) ? error.meta : [];
-    error.meta.push(
-      `Request:\n${prettyPrint({
-        path: c.req.path,
-        method: c.req.method,
-        body: yield* tryExtractRequestBody(c.req),
-      })}`,
-    );
+    const requestMeta = `Request:\n${prettyPrint({
+      path: c.req.path,
+      method: c.req.method,
+      body: yield* tryExtractRequestBody(c.req),
+    })}`;
+
+    const error = new ServerError({
+      message: `Failed to handle ${c.req.method} request to '${c.req.path}'`,
+      cause: _error,
+      meta: [requestMeta],
+    });
 
     yield* Effect.logWarning({
       msg: "Failed to handle HTTP request",
@@ -46,7 +47,7 @@ export const onError = (
 
     // 500: Internal Server Error
     return c.text(
-      `${error.name}: ${error.message} occurred in '${errorFile}' while handling a '${c.req.method}' request to the route '${c.req.path}'`,
+      `${_error.name}: ${_error.message} occurred in '${errorFile}' while handling a '${c.req.method}' request to the route '${c.req.path}'`,
       500,
     );
   });

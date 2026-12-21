@@ -341,9 +341,8 @@ export const safeBuildSchema = ({
 }) =>
   Effect.try({
     try: () => buildSchema({ schema, preBuild }),
-    catch: (_error) => {
-      const buildError = new BuildError((_error as Error).message);
-      buildError.stack = undefined;
-      return buildError;
-    },
+    catch: (_error) =>
+      _error instanceof BuildError
+        ? _error
+        : new BuildError({ message: (_error as Error).message }),
   });

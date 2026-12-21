@@ -17,7 +17,12 @@ import {
   getReorgSequenceName,
   getReorgTableName,
 } from "../drizzle/onchain.js";
-import { MigrationError, UniqueConstraintError } from "../internal/errors.js";
+import {
+  type DbError,
+  DbQueryError,
+  MigrationError,
+  type MigrationPipelineError,
+} from "../internal/errors.js";
 import { makeLogUnsafe } from "../internal/logger.js";
 import { Options } from "../internal/options.js";
 import { tripwire } from "../internal/tripwire.js";
@@ -53,8 +58,8 @@ import {
 /**
  * Migrate the `ponder_sync` schema.
  */
-export const migrateSync: Effect.Effect<void, Error, Db> = Effect.gen(
-  function* () {
+export const migrateSync: Effect.Effect<void, DbError | MigrationError, Db> =
+  Effect.gen(function* () {
     const db = yield* Db;
     const clock = yield* Clock.Clock;
     const logUnsafe = yield* makeLogUnsafe;
@@ -89,9 +94,7 @@ export const migrateSync: Effect.Effect<void, Error, Db> = Effect.gen(
                       migration.name === "2025_02_26_1_rpc_request_results",
                   ) === false
                 ) {
-                  throw new MigrationError(
-                    '"ponder_sync" migration failed. Please first update to v0.10 or "DROP SCHEMA ponder_sync CASCADE".',
-                  );
+                  return "legacy" as const;
                 }
               }
 
@@ -187,11 +190,21 @@ export const migrateSync: Effect.Effect<void, Error, Db> = Effect.gen(
         // the schemas.
         Effect.catchIf(
           (error) =>
-            error instanceof UniqueConstraintError &&
+            error instanceof DbQueryError &&
+            error.code === "23505" &&
             error.message.includes("pg_namespace_nspname_index"),
           () => Effect.succeed([]),
         ),
       );
+
+    if (migratedSchemas === "legacy") {
+      return yield* Effect.fail(
+        new MigrationError({
+          message:
+            '"ponder_sync" migration failed. Please first update to v0.10 or "DROP SCHEMA ponder_sync CASCADE".',
+        }),
+      );
+    }
 
     for (const { schema, duration } of migratedSchemas) {
       yield* Effect.logInfo({
@@ -199,8 +212,7 @@ export const migrateSync: Effect.Effect<void, Error, Db> = Effect.gen(
         duration,
       });
     }
-  },
-);
+  });
 
 /**
  * Migrate the user schema, and hold the lock on it with a heartbeat until the
@@ -222,7 +234,11 @@ export const migrate = ({
 } & Pick<
   IndexingBuild,
   "buildId" | "chains" | "finalizedBlocks"
->): Effect.Effect<CrashRecoveryCheckpoint, Error, Db | Options | Scope.Scope> =>
+>): Effect.Effect<
+  CrashRecoveryCheckpoint,
+  MigrationPipelineError,
+  Db | Options | Scope.Scope
+> =>
   Effect.gen(function* () {
     const db = yield* Db;
     const options = yield* Options;
@@ -267,13 +283,14 @@ export const migrate = ({
               );
             }
           }).pipe(
-            Effect.mapError((error) => {
-              if (!error.message.includes("already exists")) return error;
-              const e = new MigrationError(
-                `Unable to create table '${namespace.schema}'.'${schemaBuild.statements.tables.json[i]!.tableName}' because a table with that name already exists.`,
-              );
-              e.stack = undefined;
-              return e;
+            Effect.mapError((error): MigrationPipelineError => {
+              if (!(error instanceof DbQueryError && error.code === "42P07")) {
+                return error;
+              }
+              return new MigrationError({
+                message: `Unable to create table '${namespace.schema}'.'${schemaBuild.statements.tables.json[i]!.tableName}' because a table with that name already exists.`,
+                cause: error,
+              });
             }),
           );
         }
@@ -298,13 +315,16 @@ export const migrate = ({
               context,
             )
             .pipe(
-              Effect.mapError((error) => {
-                if (!error.message.includes("already exists")) return error;
-                const e = new MigrationError(
-                  `Unable to create view "${namespace.schema}"."${schemaBuild.statements.views.json[i]!.name}" because a view with that name already exists.`,
-                );
-                e.stack = undefined;
-                return e;
+              Effect.mapError((error): MigrationPipelineError => {
+                if (!(
+                  error instanceof DbQueryError && error.code === "42P07"
+                )) {
+                  return error;
+                }
+                return new MigrationError({
+                  message: `Unable to create view "${namespace.schema}"."${schemaBuild.statements.views.json[i]!.name}" because a view with that name already exists.`,
+                  cause: error,
+                });
               }),
             );
         }
@@ -319,13 +339,16 @@ export const migrate = ({
               context,
             )
             .pipe(
-              Effect.mapError((error) => {
-                if (!error.message.includes("already exists")) return error;
-                const e = new MigrationError(
-                  `Unable to create enum "${namespace.schema}"."${schemaBuild.statements.enums.json[i]!.name}" because an enum with that name already exists.`,
-                );
-                e.stack = undefined;
-                return e;
+              Effect.mapError((error): MigrationPipelineError => {
+                if (!(
+                  error instanceof DbQueryError && error.code === "42710"
+                )) {
+                  return error;
+                }
+                return new MigrationError({
+                  message: `Unable to create enum "${namespace.schema}"."${schemaBuild.statements.enums.json[i]!.name}" because an enum with that name already exists.`,
+                  cause: error,
+                });
               }),
             );
         }
@@ -593,22 +616,22 @@ CREATE TABLE IF NOT EXISTS "${namespace.schema}"."${PONDER_CHECKPOINT_TABLE_NAME
 
             // Note: ponder <=0.8 will evaluate this as true because the version is undefined
             if (previousApp.version !== VERSION) {
-              const error = new MigrationError(
-                `Schema "${namespace.schema}" was previously used by a Ponder app with a different minor version. Drop the schema first, or use a different schema. Read more: https://ponder.sh/docs/database#database-schema`,
+              return yield* Effect.fail(
+                new MigrationError({
+                  message: `Schema "${namespace.schema}" was previously used by a Ponder app with a different minor version. Drop the schema first, or use a different schema. Read more: https://ponder.sh/docs/database#database-schema`,
+                }),
               );
-              error.stack = undefined;
-              return yield* Effect.fail(error);
             }
 
             if (
               process.env.PONDER_EXPERIMENTAL_DB !== "platform" &&
               (options.command === "dev" || previousApp.build_id !== buildId)
             ) {
-              const error = new MigrationError(
-                `Schema "${namespace.schema}" was previously used by a different Ponder app. Drop the schema first, or use a different schema. Read more: https://ponder.sh/docs/database#database-schema`,
+              return yield* Effect.fail(
+                new MigrationError({
+                  message: `Schema "${namespace.schema}" was previously used by a different Ponder app. Drop the schema first, or use a different schema. Read more: https://ponder.sh/docs/database#database-schema`,
+                }),
               );
-              error.stack = undefined;
-              return yield* Effect.fail(error);
             }
 
             const expiry =
@@ -656,9 +679,9 @@ CREATE TABLE IF NOT EXISTS "${namespace.schema}"."${PONDER_CHECKPOINT_TABLE_NAME
                 decodeCheckpoint(finalizedCheckpoint).blockTimestamp
               ) {
                 return yield* Effect.fail(
-                  new MigrationError(
-                    `Finalized block for chain "${chainId}" cannot move backwards`,
-                  ),
+                  new MigrationError({
+                    message: `Finalized block for chain "${chainId}" cannot move backwards`,
+                  }),
                 );
               }
             }
@@ -731,11 +754,11 @@ CREATE TABLE IF NOT EXISTS "${namespace.schema}"."${PONDER_CHECKPOINT_TABLE_NAME
 
       result = yield* tryAcquireLockAndMigrate();
       if (result.status === "locked") {
-        const error = new MigrationError(
-          `Failed to acquire lock on schema "${namespace.schema}". A different Ponder app is actively using this schema.`,
+        return yield* Effect.fail(
+          new MigrationError({
+            message: `Failed to acquire lock on schema "${namespace.schema}". A different Ponder app is actively using this schema.`,
+          }),
         );
-        error.stack = undefined;
-        return yield* Effect.fail(error);
       }
     }
 

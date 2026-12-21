@@ -214,7 +214,7 @@ const makeClient = ({
           Effect.logWarning({
             msg: `Failed listen connection for "@ponder/client" middleware`,
             retry_delay: 250,
-            error: error as Error,
+            error,
           }).pipe(Effect.andThen(Effect.sleep(250))),
         ),
         Effect.forever,

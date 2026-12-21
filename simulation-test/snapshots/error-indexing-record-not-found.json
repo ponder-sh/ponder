@@ -3,33 +3,8 @@
     {
       "pretty": [
         "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=0",
-        "RecordNotFoundError: No existing record found in table 'sim_entity'",
-        "",
-        "db.update arguments:",
-        "  key   fault:missing-row",
-        "Event arguments:",
-        "  from    0x295888664a9fbeddab27ca165c9335b7929f4ee8",
-        "  to      0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
-        "  value   376446000000000000",
-        "Log:",
-        "  index     5",
-        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
-        "Transaction:",
-        "  hash   0xda63c2c3e3a51ad93ccd4c914d17e199cfdf1c2f1bd8fcaa26baad04aebf52d5",
-        "  from   0xc6c7d9602309833b4b23b7869e61a814caf8df2f",
-        "  to     0x295888664a9fbeddab27ca165c9335b7929f4ee8",
-        "Block:",
-        "  hash        0xae559deef257da9cff8e046133dc57d68c0396c254be3706d87b7efec9ecd239",
-        "  number      0",
-        "  timestamp   1735689560"
-      ],
-      "run": 0
-    },
-    {
-      "pretty": [
-        "ERROR unhandledRejection",
-        "RecordNotFoundError: No existing record found in table 'sim_entity'",
-        "",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:Transfer\"",
+        "caused by: RecordNotFoundError: No existing record found in table 'sim_entity'",
         "db.update arguments:",
         "  key   fault:missing-row",
         "Event arguments:",
@@ -68,9 +43,14 @@
       "run": 0
     },
     {
-      "fields": {},
+      "fields": {
+        "block_number": 0,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:Transfer"
+      },
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Error while processing event",
       "run": 0
     }
   ],

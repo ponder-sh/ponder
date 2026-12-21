@@ -8,7 +8,11 @@ import {
 } from "../indexing/index.js";
 import { createIndexingCache } from "../indexing-store/cache.js";
 import { createIndexingStore } from "../indexing-store/index.js";
-import type { RetryableError } from "../internal/errors.js";
+import type {
+  DbError,
+  IndexingRetryableError,
+  RpcError,
+} from "../internal/errors.js";
 import { getAppProgress, Metrics } from "../internal/metrics.js";
 import type {
   Chain,
@@ -96,7 +100,7 @@ export const getLocalSyncProgress = (params: {
   filters: Filter[];
   finalizedBlock: LightBlock;
   cachedIntervals: CachedIntervals;
-}): Effect.Effect<SyncProgress, Error> =>
+}): Effect.Effect<SyncProgress, RpcError | DbError> =>
   Effect.gen(function* () {
     const syncProgress = {
       isEnd: () => {
@@ -197,7 +201,7 @@ export const getChildAddresses = (params: {
   chain: Chain;
   filters: Filter[];
   syncStore: SyncStore;
-}): Effect.Effect<ChildAddresses, Error> =>
+}): Effect.Effect<ChildAddresses, DbError> =>
   Effect.gen(function* () {
     const childAddresses: ChildAddresses = new Map();
 
@@ -230,7 +234,7 @@ export const getCachedIntervals = (params: {
   chain: Chain;
   filters: Filter[];
   syncStore: SyncStore;
-}): Effect.Effect<CachedIntervals, Error> => {
+}): Effect.Effect<CachedIntervals, DbError> => {
   if (params.chain.cacheRpcRequests) {
     return params.syncStore.getIntervals({ filters: params.filters });
   }
@@ -710,13 +714,13 @@ export const createIndexingRuntime = ({
       getRetryableError: () => {
         return indexingErrorHandler.error;
       },
-      setRetryableError: (error: RetryableError) => {
+      setRetryableError: (error: IndexingRetryableError) => {
         indexingErrorHandler.error = error;
       },
       clearRetryableError: () => {
         indexingErrorHandler.error = undefined;
       },
-      error: undefined as RetryableError | undefined,
+      error: undefined as IndexingRetryableError | undefined,
     };
 
     const indexingCache = yield* createIndexingCache({

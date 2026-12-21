@@ -3,9 +3,11 @@
     {
       "pretty": [
         "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=23",
-        "Error: Unexpected zero liquidity in Token:Transfer handler",
-        "",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:Transfer\"",
+        "caused by: Error: Unexpected zero liquidity in Token:Transfer handler",
+        "    at <stack>",
         "caused by: Error: Division by zero while computing pool price",
+        "    at <stack>",
         "Event arguments:",
         "  from    0xad55cd13b8eb121c6af4e97ae0cf997df5f2feaa",
         "  to      0xd91b5c5988223efbbb2c281427f447457c3212cd",
@@ -21,13 +23,6 @@
         "  hash        0xee388cc115104324f8f0a41fc79552a2a3523dc1b8517c5f36aa00910373d673",
         "  number      23",
         "  timestamp   1735689606"
-      ],
-      "run": 0
-    },
-    {
-      "pretty": [
-        "ERROR unhandledRejection",
-        "IndexingFunctionError: Unexpected zero liquidity in Token:Transfer handler"
       ],
       "run": 0
     }
@@ -63,9 +58,14 @@
       "run": 0
     },
     {
-      "fields": {},
+      "fields": {
+        "block_number": 23,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:Transfer"
+      },
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Error while processing event",
       "run": 0
     }
   ],

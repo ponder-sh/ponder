@@ -2,9 +2,11 @@
   "errors": [
     {
       "pretty": [
-        "ERROR unhandledRejection",
+        "ERROR Unexpected error",
         "TripwireError: Simulated failure while reverting reorged blocks",
-        "caused by: Error: Underlying revert statement aborted"
+        "    at <stack>",
+        "caused by: Error: Underlying revert statement aborted",
+        "    at <stack>"
       ],
       "run": 0
     }
@@ -42,7 +44,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Unexpected error",
       "run": 0
     }
   ],

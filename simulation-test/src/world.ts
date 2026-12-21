@@ -18,13 +18,13 @@ import {
   buildApp,
   runApp,
 } from "../../packages/core/src/bin/commands/start.js";
-import { isBuildFailed } from "../../packages/core/src/bin/utils/command.js";
-import { getExitCode } from "../../packages/core/src/bin/utils/exit.js";
+import { logFatalError } from "../../packages/core/src/bin/utils/exit.js";
 import {
   Db,
   makeDb,
   makeDbTransports,
 } from "../../packages/core/src/database/db.js";
+import { getExitCode } from "../../packages/core/src/internal/errors.js";
 import { ExternalIo } from "../../packages/core/src/internal/io.js";
 import {
   createLogger,
@@ -40,6 +40,7 @@ import {
 } from "../../packages/core/src/internal/options.js";
 import {
   Tripwire,
+  TripwireError,
   type TripwireHandler,
 } from "../../packages/core/src/internal/tripwire.js";
 import { createRpc } from "../../packages/core/src/rpc/index.js";
@@ -127,8 +128,7 @@ const makeTripwireHandler = (
         triggered.add(t);
         const msg = t.message ?? `Tripwire triggered at "${site}"`;
         const cause = t.causeMessage ? new Error(t.causeMessage) : undefined;
-        const err = new Error(msg, cause ? { cause } : undefined);
-        err.name = "TripwireError";
+        const err = new TripwireError({ site, message: msg, cause });
 
         if (t.action === "hang") return Effect.never;
         if (t.action === "die") return Effect.die(err);
@@ -430,7 +430,7 @@ export const runWorld = async ({
           },
         }).pipe(Effect.provideService(Db, db));
       }).pipe(
-        Effect.catchIf(isBuildFailed, ({ code }) => Effect.succeed(code)),
+        Effect.catchTag("LoggedError", ({ code }) => Effect.succeed(code)),
       );
 
       yield* log("Started app", { run: index, app: app.id });
@@ -543,7 +543,7 @@ export const runWorld = async ({
           code = exit.value;
         } else {
           const err = Cause.squash(exit.cause);
-          yield* Effect.logError({ msg: "uncaughtException", error: err });
+          yield* logFatalError(err);
           code = getExitCode(err);
         }
 

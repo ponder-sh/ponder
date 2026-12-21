@@ -20,7 +20,7 @@ SEED=abc bun run test plans/x.json --fuzz --elements runs,database
 
 `src/plan.ts` defines a plan. Its sections are the plan elements: `chains`, `apps`, `faults`, `runs`, `transport`, `database`, and `scheduler`. A plan file in `plans/` can leave out any field, and `makePlan` generates it from the seed.
 
-`faults` inject errors: indexing functions that throw or break constraints, failing RPC methods or providers, an unreachable database, and tripwires, which fail, kill, or hang Ponder at named sites (`tripwire(site)` in `packages/core`). Every tripwire must fire.
+`faults` inject errors: indexing functions that throw or break constraints, failing RPC methods or providers, an unreachable or failing database, transient database errors (`count` statements from the `hit`th), and tripwires, which fail, kill, or hang Ponder at named sites (`tripwire(site)` in `packages/core`). Every tripwire must fire.
 
 ## Observables
 
@@ -32,6 +32,6 @@ On random plans and `--update` for settled non-error plans, the runner also chec
 
 ## Fuzzing
 
-`--fuzz` regenerates the elements of each plan from `SEED` (a random subset of `transport`, `database`, `scheduler`, and `runs`, or `--elements`), and checks that every observable that none of them affects matches the golden snapshot. Fuzzing keeps the transport of a chain with an RPC fault, the database of a plan with a database fault, and the runs of a plan with any fault.
+`--fuzz` regenerates the elements of each plan from `SEED` (a random subset of `transport`, `database`, `scheduler`, and `runs`, or `--elements`), and checks that every observable that none of them affects matches the golden snapshot. Fuzzing keeps the transport of a chain with an RPC fault, the transport of a plan with a transient database fault, the database of a plan with a database fault, and the runs of a plan with any fault.
 
 Each simulation recreates a database `sim_<name>`, dropped on success and kept on failure, and writes its apps to `.apps/<name>/`.

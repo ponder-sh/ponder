@@ -2,7 +2,7 @@
   "errors": [
     {
       "pretty": [
-        "ERROR unhandledRejection",
+        "ERROR JSON-RPC error",
         "RpcHttpError: Failed 'eth_getBlockByNumber' request to sim-mainnet-0 with HTTP 500: Internal Server Error"
       ],
       "run": 0
@@ -41,7 +41,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "JSON-RPC error",
       "run": 0
     }
   ],

@@ -4,11 +4,10 @@ import {
   hexToBigInt,
   type LogTopic,
   numberToHex,
-  type RpcError,
 } from "viem";
 
 export type GetLogsRetryHelperParameters = {
-  error: RpcError;
+  error: Error & { code?: number };
   params: [
     {
       address?: Address | Address[];

@@ -2,7 +2,7 @@ import { Cause, Effect, Exit } from "effect";
 import {
   RpcHttpError,
   RpcResponseError,
-} from "../../packages/core/src/rpc/transport.js";
+} from "../../packages/core/src/internal/errors.js";
 import { SimChain } from "./chain.js";
 import type { Plan } from "./plan.js";
 import { Rng } from "./random.js";

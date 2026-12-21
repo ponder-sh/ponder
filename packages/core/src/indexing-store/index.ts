@@ -14,13 +14,13 @@ import { Effect, FiberSet, type Scope } from "effect";
 import type { DbClient } from "../database/db.js";
 import { onchain } from "../drizzle/onchain.js";
 import {
-  DbConnectionError,
   InvalidStoreAccessError,
   InvalidStoreMethodError,
-  NonRetryableUserError,
+  DbTransientError,
+  DbUnknownError,
+  InvalidStoreOperationError,
   RawSqlError,
   RecordNotFoundError,
-  RetryableError,
   UndefinedTableError,
   UniqueConstraintError,
 } from "../internal/errors.js";
@@ -64,9 +64,9 @@ export const validateUpdateSet = (
     if (js in set) {
       // Note: Noop on the primary keys if they are identical, otherwise throw an error.
       if ((set as Row)[js] !== prev[js]) {
-        throw new NonRetryableUserError(
-          `Primary key column '${js}' cannot be updated`,
-        );
+        throw new InvalidStoreOperationError({
+          message: `Primary key column '${js}' cannot be updated`,
+        });
       }
     }
   }
@@ -78,17 +78,18 @@ export const checkOnchainTable = (
   method: "find" | "insert" | "update" | "delete",
 ) => {
   if (table === undefined)
-    throw new UndefinedTableError(
-      `Table object passed to db.${method}() is undefined`,
-    );
+    throw new UndefinedTableError({
+      message: `Table object passed to db.${method}() is undefined`,
+    });
 
   if (onchain in table) return;
 
-  throw new InvalidStoreMethodError(
-    method === "find"
-      ? `db.find() can only be used with onchain tables, and '${getTableConfig(table).name}' is an offchain table or a view.`
-      : `Indexing functions can only write to onchain tables, and '${getTableConfig(table).name}' is an offchain table or a view.`,
-  );
+  throw new InvalidStoreMethodError({
+    message:
+      method === "find"
+        ? `db.find() can only be used with onchain tables, and '${getTableConfig(table).name}' is an offchain table or a view.`
+        : `Indexing functions can only write to onchain tables, and '${getTableConfig(table).name}' is an offchain table or a view.`,
+  });
 };
 
 export const checkTableAccess = (
@@ -99,11 +100,12 @@ export const checkTableAccess = (
 ) => {
   if (chainId === undefined) return;
   if ("chainId" in key && String(key.chainId) === String(chainId)) return;
-  throw new InvalidStoreAccessError(
-    "chainId" in key
-      ? `db.${method}(${getTableConfig(table).name}) cannot access rows on different chains when ordering is 'isolated'.`
-      : `db.${method}(${getTableConfig(table).name}) must specify 'chainId' when ordering is 'isolated'.`,
-  );
+  throw new InvalidStoreAccessError({
+    message:
+      "chainId" in key
+        ? `db.${method}(${getTableConfig(table).name}) cannot access rows on different chains when ordering is 'isolated'.`
+        : `db.${method}(${getTableConfig(table).name}) must specify 'chainId' when ordering is 'isolated'.`,
+  });
 };
 
 /**
@@ -112,6 +114,17 @@ export const checkTableAccess = (
  * @dev The methods of `db` return promises for indexing functions. Database
  * reads and writes run as fibers that are interrupted when the scope closes.
  */
+const MAX_QUERY_META_LENGTH = 1_000;
+
+export const formatQueryMeta = (sql: string): string => {
+  const query = sql.trim();
+  const text =
+    query.length > MAX_QUERY_META_LENGTH
+      ? `${query.slice(0, MAX_QUERY_META_LENGTH)}... (${query.length - MAX_QUERY_META_LENGTH} more characters)`
+      : query;
+  return `Query:\n  ${text.replace(/\n/g, "\n  ")}`;
+};
+
 export const createIndexingStore = ({
   schemaBuild: { schema },
   indexingCache,
@@ -154,27 +167,33 @@ export const createIndexingStore = ({
       return async (...args: any[]) => {
         try {
           if (isProcessingEvents === false) {
-            throw new NonRetryableUserError(
-              "A store API method (find, update, insert, delete) was called after the indexing function returned. Hint: Did you forget to await the store API method call (an unawaited promise)?",
-            );
+            throw new InvalidStoreOperationError({
+              message:
+                "A store API method (find, update, insert, delete) was called after the indexing function returned. Hint: Did you forget to await the store API method call (an unawaited promise)?",
+            });
           }
           await lock.lock();
           const result = await fn(...args);
           // @ts-expect-error typescript bug lol
           if (isProcessingEvents === false) {
-            throw new NonRetryableUserError(
-              "A store API method (find, update, insert, delete) was called after the indexing function returned. Hint: Did you forget to await the store API method call (an unawaited promise)?",
-            );
+            throw new InvalidStoreOperationError({
+              message:
+                "A store API method (find, update, insert, delete) was called after the indexing function returned. Hint: Did you forget to await the store API method call (an unawaited promise)?",
+            });
           }
           return result;
         } catch (error) {
           if (isProcessingEvents === false) {
-            throw new NonRetryableUserError(
-              "A store API method (find, update, insert, delete) was called after the indexing function returned. Hint: Did you forget to await the store API method call (an unawaited promise)?",
-            );
+            throw new InvalidStoreOperationError({
+              message:
+                "A store API method (find, update, insert, delete) was called after the indexing function returned. Hint: Did you forget to await the store API method call (an unawaited promise)?",
+            });
           }
 
-          if (error instanceof RetryableError) {
+          if (
+            error instanceof DbTransientError ||
+            error instanceof DbUnknownError
+          ) {
             indexingErrorHandler.setRetryableError(error);
           }
 
@@ -441,9 +460,9 @@ export const createIndexingStore = ({
                           const row = await get(table, value);
 
                           if (row) {
-                            throw new UniqueConstraintError(
-                              `Primary key conflict in table '${getTableName(table)}'`,
-                            );
+                            throw new UniqueConstraintError({
+                              message: `Primary key conflict in table '${getTableName(table)}'`,
+                            });
                           } else {
                             ponderRows.push(
                               indexingCache.set({
@@ -480,9 +499,9 @@ export const createIndexingStore = ({
                         const row = await get(table, ponderValues);
 
                         if (row) {
-                          throw new UniqueConstraintError(
-                            `Primary key conflict in table '${getTableName(table)}'`,
-                          );
+                          throw new UniqueConstraintError({
+                            message: `Primary key conflict in table '${getTableName(table)}'`,
+                          });
                         } else {
                           ponderRow = indexingCache.set({
                             table,
@@ -542,13 +561,12 @@ export const createIndexingStore = ({
               let ponderRowUpdate = await get(table, key);
 
               if (ponderRowUpdate === null) {
-                const error = new RecordNotFoundError(
-                  `No existing record found in table '${getTableName(table)}'`,
-                );
-                error.meta.push(
-                  `db.update arguments:\n${prettyPrint(key, { truncate: false })}`,
-                );
-                throw error;
+                throw new RecordNotFoundError({
+                  message: `No existing record found in table '${getTableName(table)}'`,
+                  meta: [
+                    `db.update arguments:\n${prettyPrint(key, { truncate: false })}`,
+                  ],
+                });
               }
 
               ponderRowUpdate = copy(ponderRowUpdate, isCopyFast.get(table)!);
@@ -668,9 +686,13 @@ export const createIndexingStore = ({
                   )
                   .pipe(
                     Effect.mapError((error) =>
-                      error instanceof DbConnectionError
+                      error instanceof DbTransientError
                         ? error
-                        : new RawSqlError(error.message),
+                        : new RawSqlError({
+                            message: error.message,
+                            cause: error,
+                            meta: [formatQueryMeta(sql)],
+                          }),
                     ),
                     Effect.ensuring(
                       Effect.map(endClock, (duration) =>

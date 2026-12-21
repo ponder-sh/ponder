@@ -1,6 +1,12 @@
 import { Clock, Effect, Option, Stream } from "effect";
 import { hexToNumber } from "viem";
 import { Db } from "../database/db.js";
+import {
+  type DbError,
+  type RpcError,
+  SyncError,
+  type SyncPipelineError,
+} from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import { Options } from "../internal/options.js";
 import type {
@@ -80,7 +86,11 @@ export const getHistoricalEventsOmnichain = (params: {
   indexingBuild: Pick<IndexingBuild, "eventCallbacks" | "chains" | "rpcs">;
   crashRecoveryCheckpoint: CrashRecoveryCheckpoint;
   perChainSync: PerChainSync;
-}): Stream.Stream<HistoricalEventsOmnichain, Error, Db | Options | Metrics> =>
+}): Stream.Stream<
+  HistoricalEventsOmnichain,
+  SyncPipelineError,
+  Db | Options | Metrics
+> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const db = yield* Db;
@@ -95,7 +105,11 @@ export const getHistoricalEventsOmnichain = (params: {
       const getChainEvents = (
         chain: Chain,
         isCatchup: boolean,
-      ): Stream.Stream<ChainEvents, Error, Db | Options | Metrics> =>
+      ): Stream.Stream<
+        ChainEvents,
+        SyncPipelineError,
+        Db | Options | Metrics
+      > =>
         Stream.unwrap(
           Effect.gen(function* () {
             const { syncProgress, childAddresses, cachedIntervals } =
@@ -260,7 +274,7 @@ export const getHistoricalEventsOmnichain = (params: {
         isCatchup: boolean,
       ): Stream.Stream<
         HistoricalEventsOmnichain,
-        Error,
+        SyncPipelineError,
         Db | Options | Metrics
       > =>
         mergeHistoricalEventsOmnichain(
@@ -291,9 +305,10 @@ export const getHistoricalEventsOmnichain = (params: {
                     hexToNumber(syncProgress.finalized.number)
                   ) {
                     return yield* Effect.fail(
-                      new Error(
-                        `Finalized block for chain "${chain.name}" cannot move backwards`,
-                      ),
+                      new SyncError({
+                        message: `Finalized block for chain "${chain.name}" cannot move backwards`,
+                        chain: chain.name,
+                      }),
                     );
                   }
 
@@ -329,7 +344,7 @@ export const getHistoricalEventsMultichain = (params: {
   indexingBuild: Pick<IndexingBuild, "eventCallbacks" | "chains" | "rpcs">;
   crashRecoveryCheckpoint: CrashRecoveryCheckpoint;
   perChainSync: PerChainSync;
-}): Stream.Stream<ChainEvents, Error, Db | Options | Metrics> =>
+}): Stream.Stream<ChainEvents, SyncPipelineError, Db | Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const db = yield* Db;
@@ -343,7 +358,11 @@ export const getHistoricalEventsMultichain = (params: {
       const getChainEvents = (
         chain: Chain,
         isCatchup: boolean,
-      ): Stream.Stream<ChainEvents, Error, Db | Options | Metrics> =>
+      ): Stream.Stream<
+        ChainEvents,
+        SyncPipelineError,
+        Db | Options | Metrics
+      > =>
         Stream.unwrap(
           Effect.gen(function* () {
             const { syncProgress, childAddresses, cachedIntervals } =
@@ -419,7 +438,11 @@ export const getHistoricalEventsMultichain = (params: {
 
       const rounds = (
         isCatchup: boolean,
-      ): Stream.Stream<ChainEvents, Error, Db | Options | Metrics> =>
+      ): Stream.Stream<
+        ChainEvents,
+        SyncPipelineError,
+        Db | Options | Metrics
+      > =>
         mergeUnordered(
           Array.from(params.perChainSync.keys()).map((chain) =>
             getChainEvents(chain, isCatchup),
@@ -473,7 +496,7 @@ export const getHistoricalEventsIsolated = (params: {
   syncProgress: SyncProgress;
   childAddresses: ChildAddresses;
   cachedIntervals: CachedIntervals;
-}): Stream.Stream<ChainEvents, Error, Db | Options | Metrics> =>
+}): Stream.Stream<ChainEvents, SyncPipelineError, Db | Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const chainIndex = params.indexingBuild.chains.findIndex(
@@ -492,7 +515,11 @@ export const getHistoricalEventsIsolated = (params: {
 
       const rounds = (
         cursor: string | undefined,
-      ): Stream.Stream<ChainEvents, Error, Db | Options | Metrics> =>
+      ): Stream.Stream<
+        ChainEvents,
+        SyncPipelineError,
+        Db | Options | Metrics
+      > =>
         Stream.unwrap(
           Effect.gen(function* () {
             const to = min(
@@ -602,7 +629,7 @@ const getBackfillFrom = ({
   syncProgress: SyncProgress;
   crashRecoveryCheckpoint: string | undefined;
   syncStore: SyncStore;
-}): Effect.Effect<string, Error> =>
+}): Effect.Effect<string, SyncPipelineError> =>
   Effect.gen(function* () {
     if (crashRecoveryCheckpoint === undefined) {
       return syncProgress.getCheckpoint({ tag: "start" });
@@ -710,7 +737,7 @@ const refetchFinalizedBlocks = ({
   indexingBuild: Pick<IndexingBuild, "chains" | "rpcs">;
   perChainSync: Map<Chain, { syncProgress: SyncProgress }>;
   retryNullBlockRequest?: boolean;
-}): Effect.Effect<LightBlock[], Error> =>
+}): Effect.Effect<LightBlock[], RpcError | DbError> =>
   Effect.gen(function* () {
     const context = {
       logAnnotations: { action: "refetch_finalized_block" },
@@ -814,7 +841,7 @@ export const refetchHistoricalEvents = (params: {
   perChainSync: Map<Chain, { childAddresses: ChildAddresses }>;
   events: Event[];
   syncStore: SyncStore;
-}): Effect.Effect<Event[], Error, Metrics> =>
+}): Effect.Effect<Event[], SyncPipelineError, Metrics> =>
   Effect.gen(function* () {
     const metrics = yield* Metrics;
     const events = params.events.slice();
@@ -891,7 +918,7 @@ export const refetchLocalEvents = (params: {
   eventCallbacks: EventCallback[];
   events: Event[];
   syncStore: SyncStore;
-}): Effect.Effect<RawEvent[], Error, Metrics> =>
+}): Effect.Effect<RawEvent[], SyncPipelineError, Metrics> =>
   Effect.gen(function* () {
     const from = params.events[0]!.checkpoint;
     const to = params.events[params.events.length - 1]!.checkpoint;
@@ -1010,7 +1037,7 @@ type LocalEventsParameters = {
  */
 const getLocalEvents = (
   params: LocalEventsParameters,
-): Stream.Stream<RawChainEvents, Error, Db | Options | Metrics> =>
+): Stream.Stream<RawChainEvents, SyncPipelineError, Db | Options | Metrics> =>
   params.chain.cacheRpcRequests
     ? getLocalEventStream(params)
     : getLocalInMemoryEventStream(params);
@@ -1021,7 +1048,7 @@ const getLocalEvents = (
  */
 export const getLocalEventStream = (
   params: LocalEventsParameters,
-): Stream.Stream<RawChainEvents, Error, Db | Options | Metrics> =>
+): Stream.Stream<RawChainEvents, SyncPipelineError, Db | Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const db = yield* Db;
@@ -1033,45 +1060,51 @@ export const getLocalEventStream = (
 
       /** Query the events from `cursor` up to `syncCursor`, in pages. */
       const queryEvents = (syncCursor: number) =>
-        Stream.paginate<void, RawChainEvents, Error, Metrics>(undefined, () =>
-          Effect.gen(function* () {
-            if (cursor > Math.min(syncCursor, toBlock)) {
-              return [[], Option.none()] as const;
-            }
+        Stream.paginate<void, RawChainEvents, SyncPipelineError, Metrics>(
+          undefined,
+          () =>
+            Effect.gen(function* () {
+              if (cursor > Math.min(syncCursor, toBlock)) {
+                return [[], Option.none()] as const;
+              }
 
-            const { rawEvents, blocks, queryCursor } = yield* queryLocalEvents({
-              chain: params.chain,
-              eventCallbacks: params.eventCallbacks,
-              childAddresses: params.childAddresses,
-              syncStore,
-              fromBlock: cursor,
-              toBlock: Math.min(syncCursor, toBlock),
-              limit: params.limit,
-            });
+              const { rawEvents, blocks, queryCursor } =
+                yield* queryLocalEvents({
+                  chain: params.chain,
+                  eventCallbacks: params.eventCallbacks,
+                  childAddresses: params.childAddresses,
+                  syncStore,
+                  fromBlock: cursor,
+                  toBlock: Math.min(syncCursor, toBlock),
+                  limit: params.limit,
+                });
 
-            const blockRange = [cursor, queryCursor] satisfies [number, number];
+              const blockRange = [cursor, queryCursor] satisfies [
+                number,
+                number,
+              ];
 
-            cursor = queryCursor + 1;
-            if (cursor > toBlock) {
-              return [
-                [{ events: rawEvents, checkpoint: params.to, blockRange }],
-                Option.some(undefined),
-              ] as const;
-            }
-            if (blocks.length > 0) {
-              const checkpoint = encodeCheckpoint({
-                ...MAX_CHECKPOINT,
-                blockTimestamp: blocks[blocks.length - 1]!.timestamp,
-                chainId: BigInt(params.chain.id),
-                blockNumber: blocks[blocks.length - 1]!.number,
-              });
-              return [
-                [{ events: rawEvents, checkpoint, blockRange }],
-                Option.some(undefined),
-              ] as const;
-            }
-            return [[], Option.some(undefined)] as const;
-          }),
+              cursor = queryCursor + 1;
+              if (cursor > toBlock) {
+                return [
+                  [{ events: rawEvents, checkpoint: params.to, blockRange }],
+                  Option.some(undefined),
+                ] as const;
+              }
+              if (blocks.length > 0) {
+                const checkpoint = encodeCheckpoint({
+                  ...MAX_CHECKPOINT,
+                  blockTimestamp: blocks[blocks.length - 1]!.timestamp,
+                  chainId: BigInt(params.chain.id),
+                  blockNumber: blocks[blocks.length - 1]!.number,
+                });
+                return [
+                  [{ events: rawEvents, checkpoint, blockRange }],
+                  Option.some(undefined),
+                ] as const;
+              }
+              return [[], Option.some(undefined)] as const;
+            }),
         );
 
       // Note: The backfill runs ahead of the queries, which read the events up to
@@ -1092,7 +1125,7 @@ export const getLocalEventStream = (
  */
 export const getLocalInMemoryEventStream = (
   params: LocalEventsParameters,
-): Stream.Stream<RawChainEvents, Error, Options | Metrics> =>
+): Stream.Stream<RawChainEvents, SyncPipelineError, Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const metrics = yield* Metrics;
@@ -1284,7 +1317,7 @@ export const getLocalSyncStream = (params: {
   childAddresses: ChildAddresses;
   cachedIntervals: CachedIntervals;
   isCatchup: boolean;
-}): Stream.Stream<number, Error, Db | Options | Metrics> =>
+}): Stream.Stream<number, SyncPipelineError, Db | Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const metrics = yield* Metrics;

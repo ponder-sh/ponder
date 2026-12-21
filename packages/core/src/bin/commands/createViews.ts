@@ -25,7 +25,7 @@ import { sql } from "../../index.js";
 import { buildOptions } from "../../internal/options.js";
 import { startClockEffect } from "../../utils/timer.js";
 import type { CliOptions } from "../ponder.js";
-import { failBuild, isBuildFailed } from "../utils/command.js";
+import { failBuild } from "../utils/command.js";
 import { runMain } from "../utils/exit.js";
 
 export function createViews({
@@ -72,7 +72,7 @@ export function createViews({
     );
     yield* build
       .databaseDiagnostic({ preBuild })
-      .pipe(failBuild("diagnostic", 75), Effect.provideService(Db, db));
+      .pipe(failBuild("diagnostic"), Effect.provideService(Db, db));
 
     const endClock = yield* startClockEffect;
 
@@ -233,7 +233,7 @@ EXECUTE PROCEDURE "${cliOptions.viewsSchema}".${notifyProcedure};`,
     );
 
     return 0;
-  }).pipe(Effect.catchIf(isBuildFailed, ({ code }) => Effect.succeed(code)));
+  }).pipe(Effect.catchTag("LoggedError", ({ code }) => Effect.succeed(code)));
 
   runMain({ options, logLevel: "warn", program });
 }

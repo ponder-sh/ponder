@@ -1,72 +1,53 @@
-import { readFileSync } from "node:fs";
-import { codeFrameColumns } from "@babel/code-frame";
-import { parse as parseStackTrace, type StackFrame } from "stacktrace-parser";
+import { parse as parseStackTrace } from "stacktrace-parser";
 import type { Options } from "../internal/options.js";
+import { formatStackFrame, readCodeFrame } from "../internal/stacktrace.js";
 
-// Note: this currently works for both indexing functions and api
-// routes only because the api route dir is a subdir of the indexing function
-// dir.
-
+/** Set `userStack` on `error` and its causes to their frames under `indexingDir`, if any. */
 export const addStackTrace = (
-  error: Error,
+  error: unknown,
   options: Pick<Options["Service"], "indexingDir">,
+  includeCodeFrame = true,
+  seen = new Set<unknown>(),
 ) => {
-  if (!error.stack) return;
+  if (typeof error !== "object" || error === null || seen.has(error)) return;
+  seen.add(error);
 
-  const stackTrace = parseStackTrace(error.stack);
+  const err = error as Error & { userStack?: string };
 
-  let codeFrame: string | undefined;
-  let userStackTrace: StackFrame[];
-
-  // Find first frame that occurred within user code.
-  const firstUserFrameIndex = stackTrace.findIndex((frame) =>
-    frame.file?.includes(options.indexingDir),
-  );
-
-  if (firstUserFrameIndex >= 0) {
-    userStackTrace = stackTrace.filter((frame) =>
+  if (typeof err.stack === "string" && err.stack !== "" && !err.userStack) {
+    const stackTrace = parseStackTrace(err.stack);
+    const firstUserFrameIndex = stackTrace.findIndex((frame) =>
       frame.file?.includes(options.indexingDir),
     );
 
-    const firstUserFrame = stackTrace[firstUserFrameIndex];
-    if (firstUserFrame?.file && firstUserFrame?.lineNumber) {
+    if (firstUserFrameIndex >= 0) {
+      const userStackTrace = stackTrace.filter((frame) =>
+        frame.file?.includes(options.indexingDir),
+      );
+      const firstUserFrame = stackTrace[firstUserFrameIndex];
+      const codeFrame =
+        includeCodeFrame && firstUserFrame?.file && firstUserFrame?.lineNumber
+          ? readCodeFrame(
+              firstUserFrame.file,
+              firstUserFrame.lineNumber,
+              firstUserFrame.column,
+            )
+          : undefined;
+
+      const header =
+        err.message !== "" ? `${err.name}: ${err.message}` : err.name;
+      const lines = [header, ...userStackTrace.map(formatStackFrame)];
+      if (codeFrame !== undefined) lines.push(codeFrame);
+
       try {
-        const sourceContent = readFileSync(firstUserFrame.file, {
-          encoding: "utf-8",
-        });
-        codeFrame = codeFrameColumns(
-          sourceContent,
-          {
-            start: {
-              line: firstUserFrame.lineNumber,
-              column: firstUserFrame.column ?? undefined,
-            },
-          },
-          { highlightCode: true },
-        );
-      } catch (_err) {
-        // Ignore errors here.
+        err.userStack = lines.join("\n");
+      } catch {
+        // Ignore read-only error objects.
       }
     }
-  } else {
-    userStackTrace = stackTrace;
   }
 
-  const formattedStackTrace = [
-    `${error.name}: ${error.message}`,
-    ...userStackTrace.map(({ file, lineNumber, column, methodName }) => {
-      const prefix = "    at";
-      const path = `${file}${lineNumber !== null ? `:${lineNumber}` : ""}${
-        column !== null ? `:${column}` : ""
-      }`;
-      if (methodName === null || methodName === "<unknown>") {
-        return `${prefix} ${path}`;
-      } else {
-        return `${prefix} ${methodName} (${path})`;
-      }
-    }),
-    codeFrame,
-  ].join("\n");
-
-  error.stack = formattedStackTrace;
+  if (err.cause !== undefined) {
+    addStackTrace(err.cause, options, false, seen);
+  }
 };

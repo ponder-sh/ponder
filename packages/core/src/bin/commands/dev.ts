@@ -4,7 +4,7 @@ import { Cause, Deferred, Effect, Exit, Queue, Scope, Stream } from "effect";
 import { createBuild } from "../../build/index.js";
 import { Db, makeDb, makeDbTransports } from "../../database/db.js";
 import { migrate, migrateSync } from "../../database/migrate.js";
-import { NonRetryableUserError } from "../../internal/errors.js";
+import { getExitCode } from "../../internal/errors.js";
 import { Metrics } from "../../internal/metrics.js";
 import { buildOptions } from "../../internal/options.js";
 import type { IndexingBuild, PreBuild } from "../../internal/types.js";
@@ -16,10 +16,9 @@ import { runCodegen } from "../utils/codegen.js";
 import {
   checkNodeVersion,
   failBuild,
-  isBuildFailed,
   setVersionInfo,
 } from "../utils/command.js";
-import { runMain } from "../utils/exit.js";
+import { logFatalError, runMain } from "../utils/exit.js";
 import { runIndexing } from "./start.js";
 
 /** A build of the app or of the API only, or a stop of the app. */
@@ -64,14 +63,11 @@ export function dev({ cliOptions }: { cliOptions: CliOptions }) {
     /**
      * Stop the app until the next hot reload for a user error, else exit.
      */
-    const onError = (
-      msg: "uncaughtException" | "unhandledRejection",
-      error: unknown,
-    ) =>
+    const onError = (error: unknown) =>
       Effect.gen(function* () {
-        yield* Effect.logError({ msg, error });
+        yield* logFatalError(error);
 
-        if (error instanceof NonRetryableUserError) {
+        if (getExitCode(error) === 1) {
           // Note: A pending build replaces the app anyway.
           if ((yield* Queue.size(queue)) === 0) {
             yield* Queue.offer(queue, "stop");
@@ -89,13 +85,12 @@ export function dev({ cliOptions }: { cliOptions: CliOptions }) {
     globalThis.PONDER_NAMESPACE_BUILD = namespace;
 
     const runSync = Effect.runSyncWith(yield* Effect.context<never>());
-    const onProcessError =
-      (msg: "uncaughtException" | "unhandledRejection") => (error: Error) => {
-        runSync(onError(msg, error));
-      };
+    const onProcessError = (error: unknown) => {
+      runSync(onError(error));
+    };
 
-    process.on("uncaughtException", onProcessError("uncaughtException"));
-    process.on("unhandledRejection", onProcessError("unhandledRejection"));
+    process.on("uncaughtException", onProcessError);
+    process.on("unhandledRejection", onProcessError);
 
     let app: App | undefined;
 
@@ -210,7 +205,7 @@ export function dev({ cliOptions }: { cliOptions: CliOptions }) {
           Effect.catchCause((cause) =>
             Cause.hasInterruptsOnly(cause)
               ? Effect.void
-              : onError("unhandledRejection", Cause.squash(cause)),
+              : onError(Cause.squash(cause)),
           ),
           Effect.forkIn(indexingScope, { startImmediately: true }),
         );
@@ -245,11 +240,11 @@ export function dev({ cliOptions }: { cliOptions: CliOptions }) {
         yield* stop(kind);
         yield* kind === "api" ? buildApi(app!) : buildIndexing;
       }).pipe(
-        Effect.catchIf(isBuildFailed, () => fail(kind)),
+        Effect.catchTag("LoggedError", () => fail(kind)),
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
             ? Effect.failCause(cause)
-            : onError("unhandledRejection", Cause.squash(cause)),
+            : onError(Cause.squash(cause)),
         ),
       );
     };

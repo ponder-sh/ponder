@@ -21,6 +21,7 @@ import { Effect } from "effect";
 import { type Address, hexToNumber, isHex } from "viem";
 import type { DbClient } from "../database/db.js";
 import { extractBlockNumberParam } from "../indexing/client.js";
+import type { DbError } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import { Options } from "../internal/options.js";
 import type {
@@ -91,13 +92,13 @@ export type SyncStore = {
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   getIntervals(
     args: { filters: Filter[] },
     context?: { logAnnotations?: Record<string, unknown> },
   ): Effect.Effect<
     Map<Filter | Factory, { fragment: Fragment; intervals: Interval[] }[]>,
-    Error
+    DbError
   >;
   insertChildAddresses(
     args: {
@@ -106,43 +107,43 @@ export type SyncStore = {
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   getChildAddresses(
     args: { factory: Factory },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<Map<Address, number>, Error>;
+  ): Effect.Effect<Map<Address, number>, DbError>;
   getSafeCrashRecoveryBlock(
     args: {
       chainId: number;
       timestamp: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<{ number: bigint; timestamp: bigint } | undefined, Error>;
+  ): Effect.Effect<{ number: bigint; timestamp: bigint } | undefined, DbError>;
   insertLogs(
     args: { logs: SyncLog[]; chainId: number },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   insertBlocks(
     args: {
       blocks: (SyncBlock | SyncBlockHeader)[];
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   insertTransactions(
     args: {
       transactions: SyncTransaction[];
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   insertTransactionReceipts(
     args: {
       transactionReceipts: SyncTransactionReceipt[];
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   insertTraces(
     args: {
       traces: {
@@ -153,7 +154,7 @@ export type SyncStore = {
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   getEventData(
     args: {
       filters: Filter[];
@@ -172,7 +173,7 @@ export type SyncStore = {
       traces: InternalTrace[];
       cursor: number;
     },
-    Error
+    DbError
   >;
   insertRpcRequestResults(
     args: {
@@ -184,25 +185,25 @@ export type SyncStore = {
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   getRpcRequestResults(
     args: {
       requests: RequestParameters[];
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<(string | undefined)[], Error>;
+  ): Effect.Effect<(string | undefined)[], DbError>;
   pruneRpcRequestResults(
     args: {
       blocks: Pick<LightBlock, "number">[];
       chainId: number;
     },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
   pruneByChain(
     args: { chainId: number },
     context?: { logAnnotations?: Record<string, unknown> },
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, DbError>;
 };
 
 /**

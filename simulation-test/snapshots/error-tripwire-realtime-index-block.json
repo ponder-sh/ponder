@@ -2,9 +2,11 @@
   "errors": [
     {
       "pretty": [
-        "ERROR unhandledRejection",
+        "ERROR Unexpected error",
         "TripwireError: Unexpected defect while indexing live block",
-        "caused by: Error: Indexing cache state desynchronized"
+        "    at <stack>",
+        "caused by: Error: Indexing cache state desynchronized",
+        "    at <stack>"
       ],
       "run": 0
     }
@@ -42,7 +44,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Unexpected error",
       "run": 0
     }
   ],

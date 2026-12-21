@@ -1,5 +1,6 @@
 import http from "node:http";
 import { Effect } from "effect";
+import { ServerStartError } from "../internal/errors.js";
 
 /**
  * Listen on `port` and close the server right away.
@@ -7,15 +8,24 @@ import { Effect } from "effect";
  * @returns `false` if the port is in use.
  */
 const isPortAvailable = (port: number, hostname: string | undefined) =>
-  Effect.callback<boolean, Error>((resume) => {
+  Effect.callback<boolean, ServerStartError>((resume) => {
     const server = http.createServer();
 
-    server.once("error", (error: Error & { code: string }) => {
+    server.once("error", (error: Error & { code?: string }) => {
       server.close();
       if (error.code === "EADDRINUSE") {
         resume(Effect.succeed(false));
       } else {
-        resume(Effect.fail(error));
+        resume(
+          Effect.fail(
+            new ServerStartError({
+              message: `Failed to check port ${port}: ${error.message}`,
+              port,
+              hostname,
+              cause: error,
+            }),
+          ),
+        );
       }
     });
 
@@ -38,7 +48,7 @@ export const getNextAvailablePort = ({
 }: {
   port: number;
   hostname: string | undefined;
-}): Effect.Effect<number, Error> =>
+}): Effect.Effect<number, ServerStartError> =>
   Effect.gen(function* () {
     while ((yield* isPortAvailable(port, hostname)) === false) {
       yield* Effect.logWarning({ msg: "Port in use", port });

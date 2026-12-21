@@ -15,6 +15,7 @@ import {
   toHex,
   zeroHash,
 } from "viem";
+import { SyncError, type SyncPipelineError } from "../internal/errors.js";
 import { Options } from "../internal/options.js";
 import type {
   Chain,
@@ -77,7 +78,7 @@ export type InMemoryHistoricalSync = {
   syncBlockData(params: {
     requiredIntervals: IntervalWithFilter[];
     requiredFactoryIntervals: IntervalWithFactory[];
-  }): Stream.Stream<BlockData, Error>;
+  }): Stream.Stream<BlockData, SyncPipelineError>;
 };
 
 export const createInMemoryHistoricalSync = (params: {
@@ -117,7 +118,7 @@ export const createInMemoryHistoricalSync = (params: {
             const fetchChildAddressesWithPagination = (
               factory: Factory,
               interval: Interval,
-            ): Stream.Stream<number, Error> => {
+            ): Stream.Stream<number, SyncPipelineError> => {
               const factoryChildAddresses = params.childAddress.get(
                 factory.id,
               )!;
@@ -153,7 +154,13 @@ export const createInMemoryHistoricalSync = (params: {
                         address = getChildAddress({ log, factory });
                       } catch (error) {
                         if (factory.address !== undefined) {
-                          return yield* Effect.fail(error as Error);
+                          return yield* Effect.fail(
+                            new SyncError({
+                              message: `Failed to extract child address for factory "${factory.sourceId}"`,
+                              chain: params.chain.name,
+                              cause: error,
+                            }),
+                          );
                         }
                         yield* Effect.logDebug({
                           msg: "Failed to extract child address from log matched by factory using the provided ABI item",
@@ -221,7 +228,7 @@ export const createInMemoryHistoricalSync = (params: {
              */
             const factoryPages = new Map<
               Factory["id"],
-              Effect.Effect<number, Error>
+              Effect.Effect<number, SyncPipelineError>
             >();
 
             for (const { factory, interval } of factoryIntervalsById.values()) {
@@ -268,7 +275,7 @@ export const createInMemoryHistoricalSync = (params: {
 
             const intervalStreams = new Map<
               IntervalWithFilter,
-              Stream.Stream<Interval, Error>
+              Stream.Stream<Interval, SyncPipelineError>
             >();
 
             /**
@@ -278,40 +285,42 @@ export const createInMemoryHistoricalSync = (params: {
             const paginateFactoryDependencies = (
               interval: Interval,
               factories: Factory["id"][],
-            ): Stream.Stream<Interval, Error> =>
-              Stream.paginate<number, Interval, Error>(interval[0], (cursor) =>
-                Effect.gen(function* () {
-                  const behind = factories.filter(
-                    (id) =>
-                      (factoryProgress.get(id) ?? Number.POSITIVE_INFINITY) <
-                      cursor,
-                  );
-
-                  if (behind.length > 0) {
-                    // Note: Concurrent pulls of one factory's pages are queued, so filters
-                    // that depend on the same factory do not repeat requests.
-                    yield* Effect.forEach(
-                      behind,
-                      (id) => factoryPages.get(id)!,
-                      { concurrency: "unbounded", discard: true },
-                    );
-                    return [[], Option.some(cursor)] as const;
-                  }
-
-                  const progressBlock = Math.min(
-                    interval[1],
-                    ...factories.map(
+            ): Stream.Stream<Interval, SyncPipelineError> =>
+              Stream.paginate<number, Interval, SyncPipelineError>(
+                interval[0],
+                (cursor) =>
+                  Effect.gen(function* () {
+                    const behind = factories.filter(
                       (id) =>
-                        factoryProgress.get(id) ?? Number.POSITIVE_INFINITY,
-                    ),
-                  );
-                  return [
-                    [[cursor, progressBlock] satisfies Interval],
-                    progressBlock < interval[1]
-                      ? Option.some(progressBlock + 1)
-                      : Option.none(),
-                  ] as const;
-                }),
+                        (factoryProgress.get(id) ?? Number.POSITIVE_INFINITY) <
+                        cursor,
+                    );
+
+                    if (behind.length > 0) {
+                      // Note: Concurrent pulls of one factory's pages are queued, so filters
+                      // that depend on the same factory do not repeat requests.
+                      yield* Effect.forEach(
+                        behind,
+                        (id) => factoryPages.get(id)!,
+                        { concurrency: "unbounded", discard: true },
+                      );
+                      return [[], Option.some(cursor)] as const;
+                    }
+
+                    const progressBlock = Math.min(
+                      interval[1],
+                      ...factories.map(
+                        (id) =>
+                          factoryProgress.get(id) ?? Number.POSITIVE_INFINITY,
+                      ),
+                    );
+                    return [
+                      [[cursor, progressBlock] satisfies Interval],
+                      progressBlock < interval[1]
+                        ? Option.some(progressBlock + 1)
+                        : Option.none(),
+                    ] as const;
+                  }),
               );
 
             /**
@@ -321,7 +330,7 @@ export const createInMemoryHistoricalSync = (params: {
             const fetchLogsWithPagination = (
               filter: LogFilter,
               interval: Interval,
-            ): Stream.Stream<Interval, Error> => {
+            ): Stream.Stream<Interval, SyncPipelineError> => {
               const factory = isAddressFactory(filter.address)
                 ? filter.address
                 : undefined;
@@ -468,7 +477,7 @@ export const createInMemoryHistoricalSync = (params: {
 
             const syncBlock = (
               blockNumber: number,
-            ): Effect.Effect<BlockData, Error> =>
+            ): Effect.Effect<BlockData, SyncPipelineError> =>
               Effect.gen(function* () {
                 const filters = requiredIntervals
                   .filter(
@@ -863,7 +872,10 @@ export const createInMemoryHistoricalSync = (params: {
              * Blocks that are fetched, but not yet emitted, in order. At most
              * `MAX_BLOCKS_IN_MEM` blocks are fetched ahead of the consumer.
              */
-            const pendingBlockData: Fiber.Fiber<BlockData, Error>[] = [];
+            const pendingBlockData: Fiber.Fiber<
+              BlockData,
+              SyncPipelineError
+            >[] = [];
 
             return mergeIntervalStreams(intervalStreams).pipe(
               Stream.flatMap((interval) =>

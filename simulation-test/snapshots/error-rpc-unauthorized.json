@@ -3,7 +3,8 @@
     {
       "pretty": [
         "ERROR Build failed stage=diagnostic",
-        "RetryableError: Failed to connect to JSON-RPC"
+        "RpcDiagnosticError: Failed to connect to JSON-RPC for chain \"mainnet\"",
+        "caused by: RpcHttpError: Failed 'eth_chainId' request to sim-mainnet-0 with HTTP 401: {\"error\":\"invalid api key\"}"
       ],
       "run": 0
     }

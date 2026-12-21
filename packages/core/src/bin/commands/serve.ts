@@ -11,7 +11,6 @@ import type { CliOptions } from "../ponder.js";
 import {
   checkNodeVersion,
   failBuild,
-  isBuildFailed,
   setVersionInfo,
 } from "../utils/command.js";
 import { runMain } from "../utils/exit.js";
@@ -48,8 +47,8 @@ export function serve({ cliOptions }: { cliOptions: CliOptions }) {
       .pipe(failBuild("schema"));
     const { chains } = yield* build
       .compileConfig({ configResult })
-      .pipe(failBuild("indexing"));
-    const rpcs = yield* createRpcs(chains).pipe(failBuild("indexing"));
+      .pipe(failBuild("config"));
+    const rpcs = yield* createRpcs(chains).pipe(failBuild("config"));
     const configBuild = { chains, rpcs };
 
     // Note: RPC diagnostic is skipped
@@ -63,7 +62,7 @@ export function serve({ cliOptions }: { cliOptions: CliOptions }) {
     );
     yield* build
       .databaseDiagnostic({ preBuild })
-      .pipe(failBuild("diagnostic", 75), Effect.provideService(Db, db));
+      .pipe(failBuild("diagnostic"), Effect.provideService(Db, db));
 
     const schemas = yield* db.admin.query((db) =>
       db
@@ -98,7 +97,7 @@ export function serve({ cliOptions }: { cliOptions: CliOptions }) {
     yield* makeServer(apiBuild).pipe(Effect.provideService(Db, db));
 
     return yield* Effect.never;
-  }).pipe(Effect.catchIf(isBuildFailed, ({ code }) => Effect.succeed(code)));
+  }).pipe(Effect.catchTag("LoggedError", ({ code }) => Effect.succeed(code)));
 
   runMain({ options, program });
 }

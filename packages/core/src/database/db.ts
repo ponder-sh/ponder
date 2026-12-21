@@ -5,14 +5,9 @@ import { Context, Effect, Result, type Scope, type Stream } from "effect";
 import type { Pool } from "pg";
 import prometheus from "prom-client";
 import {
-  BaseError,
-  BigIntSerializationError,
-  CheckConstraintError,
-  CopyFlushError,
-  DbConnectionError,
-  NonRetryableUserError,
-  NotNullConstraintError,
-  UniqueConstraintError,
+  type DbError,
+  getExitCode,
+  isKnownPonderError,
 } from "../internal/errors.js";
 import { externalIo } from "../internal/io.js";
 import { makeLogUnsafe } from "../internal/logger.js";
@@ -68,24 +63,24 @@ export type DbClient<TSchema extends Schema = Schema> = {
   query<T>(
     build: (db: Drizzle<TSchema>) => T,
     options?: QueryOptions,
-  ): Effect.Effect<Awaited<T>, Error>;
+  ): Effect.Effect<Awaited<T>, DbError>;
   /**
    * Run `transaction` in a transaction. Retries run `transaction` again from
-   * the start.
+   * the start, unless the failure has the exit code 1.
    *
    * @dev On PGlite, `transaction` runs with the client itself, without a
    * transaction, and doesn't retry.
    */
-  transaction<T, R>(
-    transaction: (tx: DbClient<TSchema>) => Effect.Effect<T, Error, R>,
+  transaction<T, E = never, R = never>(
+    transaction: (tx: DbClient<TSchema>) => Effect.Effect<T, E, R>,
     options?: TransactionOptions,
-  ): Effect.Effect<T, Error, R>;
+  ): Effect.Effect<T, E | DbError, R>;
   /**
    * Copy `text`, in the Postgres text format, into the table `target`.
    *
    * @dev Does not retry or log.
    */
-  copy(target: string, text: string): Effect.Effect<void, CopyFlushError>;
+  copy(target: string, text: string): Effect.Effect<void, DbError>;
 };
 
 /**
@@ -115,58 +110,13 @@ export class Db extends Context.Service<
      */
     listen(
       channel: string,
-    ): Effect.Effect<Stream.Stream<string, unknown>, unknown, Scope.Scope>;
+    ): Effect.Effect<Stream.Stream<string, DbError>, DbError, Scope.Scope>;
   }
 >()("ponder/Db") {}
 
-export const parseDbError = (error: any): Error => {
-  const stack = error.stack;
-
-  if (error instanceof BaseError) {
-    return error;
-  }
-
-  if (error?.message?.includes("violates not-null constraint")) {
-    error = new NotNullConstraintError(error.message);
-  } else if (error?.message?.includes("violates unique constraint")) {
-    error = new UniqueConstraintError(error.message);
-  } else if (error?.message?.includes("violates check constraint")) {
-    error = new CheckConstraintError(error.message);
-  } else if (
-    // nodejs error message
-    error?.message?.includes("Do not know how to serialize a BigInt") ||
-    // bun error message
-    error?.message?.includes("cannot serialize BigInt")
-  ) {
-    error = new BigIntSerializationError(error.message);
-    error.meta.push(
-      "Hint:\n  The JSON column type does not support BigInt values. Use the replaceBigInts() helper function before inserting into the database. Docs: https://ponder.sh/docs/api-reference/ponder-utils#replacebigints",
-    );
-  } else if (error?.message?.includes("does not exist")) {
-    error = new NonRetryableUserError(error.message);
-  } else if (error?.message?.includes("already exists")) {
-    error = new NonRetryableUserError(error.message);
-  } else if (
-    error?.message?.includes(
-      "terminating connection due to administrator command",
-    ) ||
-    error?.message?.includes("connection to client lost") ||
-    error?.message?.includes("too many clients already") ||
-    error?.message?.includes("Connection terminated unexpectedly") ||
-    error?.message?.includes(
-      "Connection terminated due to connection timeout",
-    ) ||
-    error?.message?.includes("ECONNRESET") ||
-    error?.message?.includes("ETIMEDOUT") ||
-    error?.message?.includes("timeout exceeded when trying to connect")
-  ) {
-    error = new DbConnectionError(error.message);
-  }
-
-  error.stack = stack;
-
-  return error;
-};
+/** Return `true` if a query or transaction that fails with `error` runs again. */
+export const isRetryableInTransaction = (error: unknown): boolean =>
+  getExitCode(error) === 75;
 
 /**
  * Create a client for one role on `transport`.
@@ -179,9 +129,9 @@ export const makeDbClient = <
 ): DbClient<TSchema> => {
   const dialect = transport.dialect;
 
-  // Retry, logging, metrics, and error parsing wrapper
-  const retryLogMetricErrorWrap = <T, R>(
-    effect: Effect.Effect<T, unknown, R>,
+  // Retry, logging, and metrics wrapper
+  const retryLogMetricErrorWrap = <T, E, R>(
+    effect: Effect.Effect<T, E, R>,
     {
       label,
       isTransaction,
@@ -193,13 +143,13 @@ export const makeDbClient = <
       isTransactionStatement: boolean;
       logAnnotations: Record<string, unknown> | undefined;
     },
-  ): Effect.Effect<T, Error, R> => {
+  ): Effect.Effect<T, E | DbError, R> => {
     const log = (log: Effect.Effect<void>) =>
       logAnnotations ? Effect.annotateLogs(log, logAnnotations) : log;
 
     return Effect.gen(function* () {
       // First error thrown is often the most useful
-      let firstError: Error | undefined;
+      let firstError: E | DbError | undefined;
 
       for (let i = 0; i <= RETRY_COUNT; i++) {
         const endClock = yield* startClockEffect;
@@ -237,7 +187,7 @@ export const makeDbClient = <
           return result.success;
         }
 
-        const error = parseDbError(result.failure);
+        const error = result.failure;
 
         if (label) {
           metrics.ponder_database_method_duration.observe(
@@ -256,23 +206,27 @@ export const makeDbClient = <
         // later. We want the error bubbled up out of the callback, so the transaction is properly rolled back.
         // 2. Outside callback (running entire transaction, user statements + control flow statements): Retry immediately.
 
+        const isRetryable = isRetryableInTransaction(error);
+
         if (isTransaction) {
-          if (error instanceof NonRetryableUserError) {
+          if (isRetryable === false) {
             return yield* Effect.fail(error);
           }
         } else if (isTransactionStatement) {
           // Transaction statements are not immediately retried, so the transaction will be properly rolled back.
-          yield* log(
-            Effect.logWarning({
-              msg: "Failed database query",
-              query: label,
-              query_id: id,
-              duration: yield* endClock,
-              error,
-            }),
-          );
+          if (isRetryable || isKnownPonderError(error)) {
+            yield* log(
+              Effect.logWarning({
+                msg: "Failed database query",
+                query: label,
+                query_id: id,
+                duration: yield* endClock,
+                error,
+              }),
+            );
+          }
           return yield* Effect.fail(error);
-        } else if (error instanceof NonRetryableUserError) {
+        } else if (isRetryable === false) {
           yield* log(
             Effect.logWarning({
               msg: "Failed database query",
@@ -321,13 +275,7 @@ export const makeDbClient = <
   const copy =
     (transport: DbTransport<TSchema>): DbClient<TSchema>["copy"] =>
     (target, text) =>
-      transport
-        .copy(target, text)
-        .pipe(
-          Effect.mapError(
-            (error) => new CopyFlushError((error as Error).message),
-          ),
-        );
+      transport.copy(target, text);
 
   // Note: We want to retry errors from `callback` but include
   // the transaction control statements in `transport.transaction`.

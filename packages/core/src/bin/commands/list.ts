@@ -20,7 +20,7 @@ import { buildOptions } from "../../internal/options.js";
 import { buildTable } from "../../ui/app.js";
 import { formatEta } from "../../utils/format.js";
 import type { CliOptions } from "../ponder.js";
-import { failBuild, isBuildFailed } from "../utils/command.js";
+import { failBuild } from "../utils/command.js";
 import { runMain } from "../utils/exit.js";
 
 export function list({ cliOptions }: { cliOptions: CliOptions }) {
@@ -44,7 +44,7 @@ export function list({ cliOptions }: { cliOptions: CliOptions }) {
     );
     yield* build
       .databaseDiagnostic({ preBuild })
-      .pipe(failBuild("diagnostic", 75), Effect.provideService(Db, db));
+      .pipe(failBuild("diagnostic"), Effect.provideService(Db, db));
 
     const ponderSchemas = yield* db.admin.query((db) =>
       db
@@ -145,7 +145,7 @@ export function list({ cliOptions }: { cliOptions: CliOptions }) {
     console.log(text);
 
     return 0;
-  }).pipe(Effect.catchIf(isBuildFailed, ({ code }) => Effect.succeed(code)));
+  }).pipe(Effect.catchTag("LoggedError", ({ code }) => Effect.succeed(code)));
 
   runMain({ options, logLevel: "warn", program });
 }

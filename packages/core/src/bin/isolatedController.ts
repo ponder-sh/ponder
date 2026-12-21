@@ -16,8 +16,9 @@ import { createIndexes, createViews } from "../database/actions.js";
 import { Db } from "../database/db.js";
 import { getPonderMetaTable } from "../database/index.js";
 import {
-  NonRetryableUserError,
-  nonRetryableUserErrorNames,
+  LoggedError,
+  type RuntimeError,
+  WorkerError,
 } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import { Options } from "../internal/options.js";
@@ -59,7 +60,11 @@ export const isolatedController = ({
   schemaBuild: SchemaBuild;
   indexingBuild: IndexingBuild;
   crashRecoveryCheckpoint: CrashRecoveryCheckpoint;
-}): Effect.Effect<void, Error, Db | Options | Metrics | Scope.Scope> =>
+}): Effect.Effect<
+  void,
+  RuntimeError | LoggedError,
+  Db | Options | Metrics | Scope.Scope
+> =>
   Effect.gen(function* () {
     const db = yield* Db;
     const options = yield* Options;
@@ -140,7 +145,7 @@ export const isolatedController = ({
 
     let chains: Effect.Effect<
       void,
-      Error,
+      RuntimeError | LoggedError,
       Db | Options | Metrics | Scope.Scope
     >;
 
@@ -278,63 +283,69 @@ const getChainIndexingBuild = (
  * fails or exits.
  */
 const getWorkerMessages = (worker: Worker) =>
-  Stream.callback<Exclude<IsolatedWorkerMessage, { type: "error" }>, Error>(
-    (queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const onMessage = (message: IsolatedWorkerMessage) => {
-            switch (message.type) {
-              case "ready":
+  Stream.callback<
+    Exclude<IsolatedWorkerMessage, { type: "error" }>,
+    LoggedError | WorkerError
+  >((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const onMessage = (message: IsolatedWorkerMessage) => {
+          switch (message.type) {
+            case "ready":
+              Queue.offerUnsafe(queue, message);
+              break;
+            case "done":
+              if (message.chainId === undefined) {
+                Queue.endUnsafe(queue);
+              } else {
                 Queue.offerUnsafe(queue, message);
-                break;
-              case "done":
-                if (message.chainId === undefined) {
-                  Queue.endUnsafe(queue);
-                } else {
-                  Queue.offerUnsafe(queue, message);
-                }
-                break;
-              case "error": {
-                const error = toWorkerError(message.error);
-                error.stack = message.error.stack;
-                Queue.failCauseUnsafe(queue, Cause.fail(error));
-                break;
               }
-            }
-          };
-          const onError = (error: Error) => {
-            Queue.failCauseUnsafe(queue, Cause.fail(toWorkerError(error)));
-          };
-          const onExit = (code: number) => {
-            if (code === 0) {
-              Queue.endUnsafe(queue);
-              return;
-            }
-            const error = new Error(`Worker thread exited with code ${code}.`);
-            error.stack = undefined;
-            Queue.failCauseUnsafe(queue, Cause.fail(error));
-          };
+              break;
+            case "error":
+              Queue.failCauseUnsafe(
+                queue,
+                Cause.fail(new LoggedError({ code: message.code })),
+              );
+              break;
+          }
+        };
+        const onError = (error: Error) => {
+          Queue.failCauseUnsafe(
+            queue,
+            Cause.fail(
+              new WorkerError({
+                message: `Worker thread failed: ${error.message}`,
+                cause: error,
+              }),
+            ),
+          );
+        };
+        const onExit = (code: number) => {
+          if (code === 0) {
+            Queue.endUnsafe(queue);
+            return;
+          }
+          Queue.failCauseUnsafe(
+            queue,
+            Cause.fail(
+              new WorkerError({
+                message: `Worker thread exited with code ${code}.`,
+              }),
+            ),
+          );
+        };
 
-          worker.on("message", onMessage);
-          worker.on("error", onError);
-          worker.on("exit", onExit);
+        worker.on("message", onMessage);
+        worker.on("error", onError);
+        worker.on("exit", onExit);
 
-          return { onMessage, onError, onExit };
+        return { onMessage, onError, onExit };
+      }),
+      ({ onMessage, onError, onExit }) =>
+        Effect.sync(() => {
+          worker.off("message", onMessage);
+          worker.off("error", onError);
+          worker.off("exit", onExit);
         }),
-        ({ onMessage, onError, onExit }) =>
-          Effect.sync(() => {
-            worker.off("message", onMessage);
-            worker.off("error", onError);
-            worker.off("exit", onExit);
-          }),
-      ),
+    ),
   );
-
-/** Returns the error of a worker thread, with the class of a user error. */
-const toWorkerError = (error: { name: string; message: string }) => {
-  const workerError = nonRetryableUserErrorNames.includes(error.name)
-    ? new NonRetryableUserError(error.message)
-    : new Error(error.message);
-  workerError.name = error.name;
-  return workerError;
-};

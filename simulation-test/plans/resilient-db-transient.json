@@ -1,0 +1,73 @@
+{
+  "seed": "scenario-resilient-db-transient",
+  "duration": 240000,
+  "mineUntil": 40000,
+  "startTime": 1735689600000,
+  "chains": [
+    {
+      "id": 1,
+      "name": "mainnet",
+      "blockTime": 2,
+      "phase": 0.0,
+      "historicalBlocks": 20,
+      "activity": [4, 6, 8],
+      "reorgRate": 0,
+      "maxReorgDepth": 0,
+      "reorgWindow": 10
+    }
+  ],
+  "apps": [
+    {
+      "id": "app0",
+      "ordering": "omnichain",
+      "chains": ["mainnet"],
+      "contracts": [
+        {
+          "name": "Token",
+          "kind": "token",
+          "events": ["Transfer", "Approval"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": {
+                "kind": "single",
+                "token": 0
+              },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        }
+      ],
+      "accounts": [],
+      "blocks": [],
+      "indexing": {
+        "dbRate": 0.5,
+        "clientRate": 0,
+        "fieldRate": 0.2,
+        "sql": true,
+        "skipRate": 0
+      }
+    }
+  ],
+  "runs": [
+    {
+      "app": 0,
+      "stopAt": 240000,
+      "stop": "graceful"
+    }
+  ],
+  "faults": [
+    {
+      "kind": "db",
+      "error": "transient",
+      "role": "user",
+      "afterReady": true,
+      "hit": 13,
+      "count": 11
+    }
+  ]
+}

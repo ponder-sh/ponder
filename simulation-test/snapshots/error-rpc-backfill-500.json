@@ -2,7 +2,7 @@
   "errors": [
     {
       "pretty": [
-        "ERROR unhandledRejection",
+        "ERROR JSON-RPC error",
         "RpcHttpError: Failed 'eth_getLogs' request to sim-mainnet-0 with HTTP 500: Internal Server Error",
         "Tip: Use the ethGetLogsBlockRange option to override the default behavior for this chain"
       ],
@@ -28,7 +28,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "JSON-RPC error",
       "run": 0
     }
   ],

@@ -1,15 +1,15 @@
 import { URL } from "node:url";
 import { Cause, Deferred, Effect, Queue, type Scope, Stream } from "effect";
 import { WebSocket } from "ws";
-import { makeLogUnsafe } from "../internal/logger.js";
-import type { Chain } from "../internal/types.js";
 import {
   RpcNetworkError,
   RpcResponseError,
   RpcTimeoutError,
-  type RpcTransport,
   type RpcTransportError,
-} from "./transport.js";
+} from "../internal/errors.js";
+import { makeLogUnsafe } from "../internal/logger.js";
+import type { Chain } from "../internal/types.js";
+import type { RpcTransport } from "./transport.js";
 
 /**
  * Transport for a JSON-RPC provider over WebSocket, which also supports
@@ -118,7 +118,10 @@ export const makeWebSocketTransport = (
                 method: request.method,
                 hostname,
                 code: message.error.code,
-                details: String(message.error.message),
+                details:
+                  typeof message.error.message === "string"
+                    ? message.error.message
+                    : JSON.stringify(message.error),
                 data: message.error.data,
               }),
             ),

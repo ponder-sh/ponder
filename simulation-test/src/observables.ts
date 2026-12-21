@@ -114,13 +114,19 @@ export const LOG_MESSAGES = new Set([
   "Started shutdown sequence",
   "Failed to shutdown within 5 seconds",
   "Build failed",
-  "uncaughtException",
-  "unhandledRejection",
+  "Database migration failed",
+  "Failed to start HTTP server",
+  "Error while processing event",
+  "JSON-RPC error",
+  "Database error",
+  "Sync error",
+  "Worker thread failed",
+  "Unexpected error",
 ]);
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 
-/** Replace what changes between machines and runs, and stack frames. */
+/** Replace what changes between machines and runs; stack frames become `at <user-stack>` or `at <stack>`. */
 export const makeNormalize =
   ({
     appsDir,
@@ -139,7 +145,11 @@ export const makeNormalize =
       .replace(new RegExp(`(:|port=|port )${port}\\b`, "g"), "$1<port>")
       .replace(/^\d{2}:\d{2}:\d{2}\.\d{3} /gm, "")
       .replace(/ \(\d+(?:\.\d+)?(?:ms|s|m|h)\)$/gm, " (<duration>)")
-      .replace(/^\s+at .*\n?/gm, "");
+      .replace(/(?:^[ \t]+at .*(?:\n|$))+/gm, (block) => {
+        const isUser = block.includes("<app>/");
+        const suffix = block.endsWith("\n") ? "\n" : "";
+        return `    at ${isUser ? "<user-stack>" : "<stack>"}${suffix}`;
+      });
 
 /** Digests of the user tables in `schemas`. */
 export const collectTables = async (

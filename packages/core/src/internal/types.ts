@@ -28,7 +28,7 @@ import type {
 import type { PartialExcept, Prettify } from "../types/utils.js";
 import type { Trace as DebugTrace } from "../utils/debug.js";
 import type { PGliteOptions } from "../utils/pglite.js";
-import type { RetryableError } from "./errors.js";
+import type { IndexingRetryableError } from "./errors.js";
 
 // Database
 
@@ -381,10 +381,10 @@ export type Status = {
 // Indexing error handler
 
 export type IndexingErrorHandler = {
-  getRetryableError: () => RetryableError | undefined;
-  setRetryableError: (error: RetryableError) => void;
+  getRetryableError: () => IndexingRetryableError | undefined;
+  setRetryableError: (error: IndexingRetryableError) => void;
   clearRetryableError: () => void;
-  error: RetryableError | undefined;
+  error: IndexingRetryableError | undefined;
 };
 
 // Seconds

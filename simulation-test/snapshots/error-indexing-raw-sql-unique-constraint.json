@@ -1,0 +1,106 @@
+{
+  "errors": [
+    {
+      "pretty": [
+        "ERROR Error while processing event event=Token:Transfer chain=mainnet block_number=0",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:Transfer\"",
+        "caused by: RawSqlError: duplicate key value violates unique constraint \"sim_entity_pkey\"",
+        "caused by: DbQueryError: duplicate key value violates unique constraint \"sim_entity_pkey\"",
+        "Detail: Key (key)=(fault:raw-duplicate) already exists.",
+        "Query:",
+        "  insert into \"app0\".\"sim_entity\" (\"key\", \"chain_id\", \"count\", \"last_event_id\") values ($1, $2, $3, $4)",
+        "Event arguments:",
+        "  from    0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  to      0x330043427c48fecad3d52de72292f04fc36c14d1",
+        "  value   505971000000000000",
+        "Log:",
+        "  index     2",
+        "  address   0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Transaction:",
+        "  hash   0x3803a2b7a0defe324277a6d1008d9066e11818ddefd8f8045cc2b0195da29a8a",
+        "  from   0xdafa538feb13cb26f93a2e659434f9dacdbb158e",
+        "  to     0xee587365503696be6927a29ab8ef5ae7bc3adb3c",
+        "Block:",
+        "  hash        0x14da8ebb40ecff6f5907656d364a2628751f61d87801af3b2c0dbd2bfec49aa9",
+        "  number      0",
+        "  timestamp   1735689560"
+      ],
+      "run": 0
+    }
+  ],
+  "exit": [
+    {
+      "code": 1,
+      "outcome": "error",
+      "shutdownTimedOut": false
+    }
+  ],
+  "logs": [
+    {
+      "fields": {
+        "endpoint": "/health"
+      },
+      "level": "info",
+      "msg": "Started returning 200 responses",
+      "run": 0
+    },
+    {
+      "fields": {
+        "block_number": 0,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:Transfer"
+      },
+      "level": "error",
+      "msg": "Error while processing event",
+      "run": 0
+    }
+  ],
+  "status": {
+    "metrics": {}
+  },
+  "tables": {
+    "app0": {
+      "factory_pool_created": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "pool_swap": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_checkpoint": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_client": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_composite": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sim_entity": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_approval": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "token_transfer": {
+        "rowCount": 0,
+        "rows": [],
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    }
+  }
+}

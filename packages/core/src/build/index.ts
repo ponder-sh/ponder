@@ -15,8 +15,10 @@ import { MAX_DATABASE_OBJECT_NAME_LENGTH } from "../drizzle/onchain.js";
 import { setApiContext } from "../internal/api.js";
 import {
   BuildError,
-  NonRetryableUserError,
-  RetryableError,
+  DatabaseDiagnosticError,
+  ExecuteFileError,
+  RpcDiagnosticError,
+  type ServerStartError,
 } from "../internal/errors.js";
 import { externalIo } from "../internal/io.js";
 import {
@@ -65,9 +67,9 @@ type IndexingResult = {
 type ApiResult = { app: Hono };
 
 export type Build = {
-  executeConfig: Effect.Effect<ConfigResult, Error>;
-  executeSchema: Effect.Effect<SchemaResult, Error>;
-  executeIndexingFunctions: Effect.Effect<IndexingResult, Error>;
+  executeConfig: Effect.Effect<ConfigResult, ExecuteFileError>;
+  executeSchema: Effect.Effect<SchemaResult, ExecuteFileError>;
+  executeIndexingFunctions: Effect.Effect<IndexingResult, ExecuteFileError>;
   /**
    * Run the API file with the services and scope of the API build.
    *
@@ -77,7 +79,11 @@ export type Build = {
   executeApi: (params: {
     preBuild: PreBuild;
     configBuild: Pick<IndexingBuild, "chains" | "rpcs">;
-  }) => Effect.Effect<ApiResult, Error, Db | Scope.Scope>;
+  }) => Effect.Effect<
+    ApiResult,
+    ExecuteFileError | BuildError,
+    Db | Scope.Scope
+  >;
   namespaceCompile: Effect.Effect<NamespaceBuild, BuildError>;
   preCompile: (params: {
     config: Config;
@@ -98,7 +104,7 @@ export type Build = {
   }) => Effect.Effect<IndexingBuild, BuildError>;
   compileApi: (params: {
     apiResult: ApiResult;
-  }) => Effect.Effect<ApiBuild, BuildError>;
+  }) => Effect.Effect<ApiBuild, BuildError | ServerStartError>;
   /**
    * Hot reloads in `ponder dev`. Listens for file changes while the stream
    * runs.
@@ -106,11 +112,11 @@ export type Build = {
   reloads: Stream.Stream<"indexing" | "api">;
   rpcDiagnostic: (params: {
     configBuild: Pick<IndexingBuild, "chains" | "rpcs">;
-  }) => Effect.Effect<void, RetryableError>;
+  }) => Effect.Effect<void, RpcDiagnosticError>;
   /** Run a statement on the database, to check the connection. */
   databaseDiagnostic: (params: {
     preBuild: PreBuild;
-  }) => Effect.Effect<void, RetryableError, Db>;
+  }) => Effect.Effect<void, DatabaseDiagnosticError, Db>;
 };
 
 /**
@@ -263,15 +269,12 @@ export const createBuild = ({
     /**
      * Run `file` and return its exports.
      */
-    const executeFile = (file: string): Effect.Effect<any, Error> =>
+    const executeFile = (file: string): Effect.Effect<any, ExecuteFileError> =>
       externalIo(
         Effect.tryPromise({
           try: () => moduleRunner.import(file),
           catch: (error) =>
-            parseViteError(
-              path.relative(options.rootDir, file),
-              error as Error,
-            ),
+            parseViteError(path.relative(options.rootDir, file), error),
         }),
       );
 
@@ -281,24 +284,17 @@ export const createBuild = ({
           duration: 10_000,
           orElse: () =>
             Effect.fail(
-              new NonRetryableUserError(
-                "File execution did not complete (waited 10s)",
-              ),
+              new ExecuteFileError({
+                file: path.relative(options.rootDir, file),
+                message: `File execution did not complete (waited 10s): ${path.relative(options.rootDir, file)}`,
+              }),
             ),
         }),
       );
 
     const build = {
       executeConfig: Effect.gen(function* () {
-        const exports = yield* executeFile(options.configFile).pipe(
-          Effect.tapError((error) =>
-            Effect.logError({
-              msg: "Error while executing file",
-              file: "ponder.config.ts",
-              error,
-            }),
-          ),
-        );
+        const exports = yield* executeFile(options.configFile);
 
         const config = exports.default as Config;
 
@@ -316,15 +312,7 @@ export const createBuild = ({
         return { config, contentHash };
       }),
       executeSchema: Effect.gen(function* () {
-        const schema = yield* executeFile(options.schemaFile).pipe(
-          Effect.tapError((error) =>
-            Effect.logError({
-              msg: "Error while executing file",
-              file: "ponder.schema.ts",
-              error,
-            }),
-          ),
-        );
+        const schema = yield* executeFile(options.schemaFile);
 
         const contents = fs.readFileSync(options.schemaFile, "utf-8");
         return {
@@ -338,15 +326,7 @@ export const createBuild = ({
         });
 
         for (const file of files) {
-          yield* executeFileWithTimeout(file).pipe(
-            Effect.tapError((error) =>
-              Effect.logError({
-                msg: "Error while executing file",
-                file: path.relative(options.rootDir, file),
-                error,
-              }),
-            ),
-          );
+          yield* executeFileWithTimeout(file);
         }
 
         // Note that we are only hashing the file contents, not the exports. This is
@@ -383,33 +363,24 @@ export const createBuild = ({
           yield* setApiModule(configBuild);
 
           if (!fs.existsSync(options.apiFile)) {
-            const error = new BuildError(
-              `API endpoint file not found. Create a file at ${options.apiFile}. Read more: https://ponder.sh/docs/api-reference/ponder/api-endpoints`,
+            return yield* Effect.fail(
+              new BuildError({
+                message: `API endpoint file not found. Create a file at ${options.apiFile}. Read more: https://ponder.sh/docs/api-reference/ponder/api-endpoints`,
+              }),
             );
-            error.stack = undefined;
-
-            return yield* Effect.fail(error);
           }
 
-          const exports = yield* executeFile(options.apiFile).pipe(
-            Effect.tapError((error) =>
-              Effect.logError({
-                msg: "Error while executing file",
-                file: path.relative(options.rootDir, options.apiFile),
-                error,
-              }),
-            ),
-          );
+          const exports = yield* executeFile(options.apiFile);
 
           const app = exports.default;
 
           if (!(app instanceof Hono || app?.constructor?.name === "Hono")) {
-            const error = new BuildError(
-              "API endpoint file does not export a Hono instance as the default export. Read more: https://ponder.sh/docs/api-reference/ponder/api-endpoints",
+            return yield* Effect.fail(
+              new BuildError({
+                message:
+                  "API endpoint file does not export a Hono instance as the default export. Read more: https://ponder.sh/docs/api-reference/ponder/api-endpoints",
+              }),
             );
-            error.stack = undefined;
-
-            return yield* Effect.fail(error);
           }
 
           return { app };
@@ -419,12 +390,11 @@ export const createBuild = ({
           cliOptions.schema === undefined &&
           process.env.DATABASE_SCHEMA === undefined
         ) {
-          const error = new BuildError(
-            `Database schema required. Specify with "DATABASE_SCHEMA" env var or "--schema" CLI flag. Read more: https://ponder.sh/docs/database#database-schema`,
+          return yield* Effect.fail(
+            new BuildError({
+              message: `Database schema required. Specify with "DATABASE_SCHEMA" env var or "--schema" CLI flag. Read more: https://ponder.sh/docs/database#database-schema`,
+            }),
           );
-          error.stack = undefined;
-
-          return yield* Effect.fail(error);
         }
 
         const schema = cliOptions.schema ?? process.env.DATABASE_SCHEMA!;
@@ -432,49 +402,49 @@ export const createBuild = ({
           cliOptions.viewsSchema ?? process.env.DATABASE_VIEWS_SCHEMA;
 
         if (viewsSchema === schema) {
-          const error = new BuildError(
-            "Views schema cannot be the same as the schema.",
+          return yield* Effect.fail(
+            new BuildError({
+              message: "Views schema cannot be the same as the schema.",
+            }),
           );
-          error.stack = undefined;
-          return yield* Effect.fail(error);
         }
 
         if ((PONDER_SYNC_SCHEMAS as readonly string[]).includes(schema)) {
-          const error = new BuildError(
-            `Invalid schema name. "${schema}" is a reserved schema name.`,
+          return yield* Effect.fail(
+            new BuildError({
+              message: `Invalid schema name. "${schema}" is a reserved schema name.`,
+            }),
           );
-          error.stack = undefined;
-          return yield* Effect.fail(error);
         }
 
         if (
           viewsSchema !== undefined &&
           (PONDER_SYNC_SCHEMAS as readonly string[]).includes(viewsSchema)
         ) {
-          const error = new BuildError(
-            `Invalid views schema name. "${viewsSchema}" is a reserved schema name.`,
+          return yield* Effect.fail(
+            new BuildError({
+              message: `Invalid views schema name. "${viewsSchema}" is a reserved schema name.`,
+            }),
           );
-          error.stack = undefined;
-          return yield* Effect.fail(error);
         }
 
         if (schema.length > MAX_DATABASE_OBJECT_NAME_LENGTH) {
-          const error = new BuildError(
-            `Schema name cannot be longer than ${MAX_DATABASE_OBJECT_NAME_LENGTH} characters.`,
+          return yield* Effect.fail(
+            new BuildError({
+              message: `Schema name cannot be longer than ${MAX_DATABASE_OBJECT_NAME_LENGTH} characters.`,
+            }),
           );
-          error.stack = undefined;
-          return yield* Effect.fail(error);
         }
 
         if (
           viewsSchema &&
           viewsSchema.length > MAX_DATABASE_OBJECT_NAME_LENGTH
         ) {
-          const error = new BuildError(
-            `Views schema name cannot be longer than ${MAX_DATABASE_OBJECT_NAME_LENGTH} characters.`,
+          return yield* Effect.fail(
+            new BuildError({
+              message: `Views schema name cannot be longer than ${MAX_DATABASE_OBJECT_NAME_LENGTH} characters.`,
+            }),
           );
-          error.stack = undefined;
-          return yield* Effect.fail(error);
         }
 
         globalThis.PONDER_NAMESPACE_BUILD = { schema, viewsSchema };
@@ -555,11 +525,11 @@ export const createBuild = ({
                 route.path === "/health" ||
                 route.path === "/client"
               ) {
-                const error = new BuildError(
-                  `Validation failed: API route "${route.path}" is reserved for internal use.`,
+                return yield* Effect.fail(
+                  new BuildError({
+                    message: `Validation failed: API route "${route.path}" is reserved for internal use.`,
+                  }),
                 );
-                error.stack = undefined;
-                return yield* Effect.fail(error);
               }
             }
           }
@@ -569,9 +539,6 @@ export const createBuild = ({
               port: options.port,
               hostname: options.hostname,
             }),
-          ).pipe(
-            // Note: An error other than a port in use is unexpected.
-            Effect.orDie,
           );
 
           return {
@@ -686,13 +653,14 @@ export const createBuild = ({
                         catch: (error) => error,
                       }),
                     ),
-                    Effect.mapError(() => {
-                      const error = new RetryableError(
-                        "Failed to connect to JSON-RPC",
-                      );
-                      error.stack = undefined;
-                      return error;
-                    }),
+                    Effect.mapError(
+                      (cause) =>
+                        new RpcDiagnosticError({
+                          chain: chain.name,
+                          message: `Failed to connect to JSON-RPC for chain "${chain.name}"`,
+                          cause,
+                        }),
+                    ),
                   );
 
                 if (rpcChainId !== chain.id) {
@@ -733,13 +701,14 @@ export const createBuild = ({
               logAnnotations: { action: "database_diagnostic" },
             })
             .pipe(
-              Effect.mapError((e) => {
-                const error = new RetryableError(
-                  `Failed to connect to ${dialect === "pglite" ? "PGlite database" : "database"}. Please check your database connection settings.\n\n${e.message}`,
-                );
-                error.stack = undefined;
-                return error;
-              }),
+              Effect.mapError(
+                (cause) =>
+                  new DatabaseDiagnosticError({
+                    dialect,
+                    message: `Failed to connect to ${dialect === "pglite" ? "PGlite database" : "database"}. Please check your database connection settings.`,
+                    cause,
+                  }),
+              ),
             );
 
           yield* Effect.logInfo({

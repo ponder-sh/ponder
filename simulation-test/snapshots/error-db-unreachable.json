@@ -3,9 +3,8 @@
     {
       "pretty": [
         "ERROR Build failed stage=diagnostic",
-        "RetryableError: Failed to connect to database. Please check your database connection settings.",
-        "",
-        "connect ECONNREFUSED 127.0.0.1:5432"
+        "DatabaseDiagnosticError: Failed to connect to database. Please check your database connection settings.",
+        "caused by: DbUnknownError: connect ECONNREFUSED 127.0.0.1:5432"
       ],
       "run": 0
     }

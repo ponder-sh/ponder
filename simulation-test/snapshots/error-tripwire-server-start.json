@@ -2,9 +2,11 @@
   "errors": [
     {
       "pretty": [
-        "ERROR uncaughtException",
+        "ERROR Unexpected error",
         "TripwireError: listen EADDRINUSE: address already in use 0.0.0.0:42069",
-        "caused by: Error: Port is already bound by another process"
+        "    at <stack>",
+        "caused by: Error: Port is already bound by another process",
+        "    at <stack>"
       ],
       "run": 0
     }
@@ -20,7 +22,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "uncaughtException",
+      "msg": "Unexpected error",
       "run": 0
     }
   ],

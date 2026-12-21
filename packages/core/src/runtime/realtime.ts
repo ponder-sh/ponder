@@ -12,6 +12,7 @@ import {
 } from "effect";
 import { type Address, hexToNumber } from "viem";
 import { Db } from "../database/db.js";
+import type { RpcError, SyncPipelineError } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import type { Options } from "../internal/options.js";
 import type {
@@ -110,7 +111,7 @@ export const getRealtimeEventsOmnichain = (params: {
   indexingBuild: Pick<IndexingBuild, "eventCallbacks" | "chains" | "rpcs">;
   perChainSync: PerChainSync;
   pendingEvents: Event[];
-}): Stream.Stream<RealtimeEvent, Error, Db | Options | Metrics> =>
+}): Stream.Stream<RealtimeEvent, SyncPipelineError, Db | Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const chainEvents = yield* getChainSyncEvents(params);
@@ -135,7 +136,11 @@ export const getRealtimeEventsOmnichain = (params: {
           ({
             chain,
             event,
-          }): Effect.Effect<RealtimeEvent[], Error, Db | Options | Metrics> =>
+          }): Effect.Effect<
+            RealtimeEvent[],
+            SyncPipelineError,
+            Db | Options | Metrics
+          > =>
             Effect.gen(function* () {
               const { syncProgress, childAddresses, unfinalizedBlocks } =
                 params.perChainSync.get(chain)!;
@@ -270,7 +275,7 @@ export const getRealtimeEventsOmnichain = (params: {
 export const getRealtimeEventsMultichain = (params: {
   indexingBuild: Pick<IndexingBuild, "eventCallbacks" | "chains" | "rpcs">;
   perChainSync: PerChainSync;
-}): Stream.Stream<RealtimeEvent, Error, Db | Options | Metrics> =>
+}): Stream.Stream<RealtimeEvent, SyncPipelineError, Db | Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const chainEvents = yield* getChainSyncEvents(params);
@@ -287,7 +292,11 @@ export const getRealtimeEventsMultichain = (params: {
           ({
             chain,
             event,
-          }): Effect.Effect<RealtimeEvent, Error, Db | Options | Metrics> =>
+          }): Effect.Effect<
+            RealtimeEvent,
+            SyncPipelineError,
+            Db | Options | Metrics
+          > =>
             Effect.gen(function* () {
               const { syncProgress, childAddresses, unfinalizedBlocks } =
                 params.perChainSync.get(chain)!;
@@ -459,7 +468,7 @@ export const getRealtimeEventsIsolated = (params: {
   syncProgress: SyncProgress;
   childAddresses: ChildAddresses;
   unfinalizedBlocks: UnfinalizedBlock[];
-}): Stream.Stream<RealtimeEvent, Error, Db | Options | Metrics> =>
+}): Stream.Stream<RealtimeEvent, SyncPipelineError, Db | Options | Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const [chainEvents] = yield* getChainSyncEvents({
@@ -479,7 +488,11 @@ export const getRealtimeEventsIsolated = (params: {
           ({
             chain,
             event,
-          }): Effect.Effect<RealtimeEvent, Error, Db | Options | Metrics> =>
+          }): Effect.Effect<
+            RealtimeEvent,
+            SyncPipelineError,
+            Db | Options | Metrics
+          > =>
             Effect.gen(function* () {
               yield* handleRealtimeSyncEvent(event, {
                 chain,
@@ -549,13 +562,14 @@ const getChainSyncEvents = (params: {
     { syncProgress: SyncProgress; childAddresses: ChildAddresses }
   >;
 }): Effect.Effect<
-  Stream.Stream<ChainSyncEvent, Error, Metrics>[],
+  Stream.Stream<ChainSyncEvent, SyncPipelineError, Metrics>[],
   never,
   Metrics
 > =>
   Effect.gen(function* () {
     const metrics = yield* Metrics;
-    const streams: Stream.Stream<ChainSyncEvent, Error, Metrics>[] = [];
+    const streams: Stream.Stream<ChainSyncEvent, SyncPipelineError, Metrics>[] =
+      [];
 
     for (const [
       chain,
@@ -635,7 +649,7 @@ export const getRealtimeChainEvents = (params: {
   eventCallbacks: EventCallback[];
   syncProgress: SyncProgress;
   childAddresses: ChildAddresses;
-}): Stream.Stream<ChainSyncEvent, Error, Metrics> =>
+}): Stream.Stream<ChainSyncEvent, SyncPipelineError, Metrics> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const metrics = yield* Metrics;
@@ -714,7 +728,7 @@ export const getRealtimeChainEvents = (params: {
 
       const heads = params.rpc.subscribe.pipe(
         Stream.mapEffect(
-          (result): Effect.Effect<Result.Result<ReceivedHead, Error>> =>
+          (result): Effect.Effect<Result.Result<ReceivedHead, RpcError>> =>
             Effect.gen(function* () {
               if (Result.isFailure(result)) return Result.fail(result.failure);
 
@@ -738,21 +752,22 @@ export const getRealtimeChainEvents = (params: {
                 indexing_step: "fetch block data",
               }),
           }),
-        Stream.mapEffect((result): Effect.Effect<Result.Result<Head, Error>> =>
-          Effect.gen(function* () {
-            if (Result.isFailure(result)) return result;
+        Stream.mapEffect(
+          (result): Effect.Effect<Result.Result<Head, RpcError>> =>
+            Effect.gen(function* () {
+              if (Result.isFailure(result)) return result;
 
-            const { block, endClock } = result.success;
-            const arrivalMs = yield* Clock.currentTimeMillis;
-            const isAccepted = yield* Deferred.make<boolean>();
+              const { block, endClock } = result.success;
+              const arrivalMs = yield* Clock.currentTimeMillis;
+              const isAccepted = yield* Deferred.make<boolean>();
 
-            yield* Effect.forkIn(
-              onAccepted(block, isAccepted, endClock, arrivalMs),
-              scope,
-            );
+              yield* Effect.forkIn(
+                onAccepted(block, isAccepted, endClock, arrivalMs),
+                scope,
+              );
 
-            return Result.succeed({ block, isAccepted });
-          }),
+              return Result.succeed({ block, isAccepted });
+            }),
         ),
       );
 
@@ -834,7 +849,7 @@ export const handleRealtimeSyncEvent = (
     syncProgress: SyncProgress;
     unfinalizedBlocks: UnfinalizedBlock[];
   },
-): Effect.Effect<void, Error, Db | Options | Metrics> =>
+): Effect.Effect<void, SyncPipelineError, Db | Options | Metrics> =>
   Effect.gen(function* () {
     const metrics = yield* Metrics;
 

@@ -1,16 +1,50 @@
 import os from "node:os";
 import readline from "node:readline";
 import { Cause, Effect, Exit, Fiber, Layer, Option, Scope } from "effect";
-import { NonRetryableUserError } from "../../internal/errors.js";
+import {
+  DelayedInsertError,
+  getErrorSpec,
+  getExitCode,
+  IndexingFunctionError,
+  LoggedError,
+  ServerStartError,
+  SyncError,
+} from "../../internal/errors.js";
 import { type LogLevel, layerLogger } from "../../internal/logger.js";
 import { Metrics, MetricsService } from "../../internal/metrics.js";
 import { Options } from "../../internal/options.js";
 
 const SHUTDOWN_GRACE_PERIOD_MS = 5_000;
 
-/** The exit code for an error that stops the app. */
-export const getExitCode = (error: unknown) =>
-  error instanceof NonRetryableUserError ? 1 : 75;
+/** Log an error that stops Ponder, with the message from `ERROR_REGISTRY`. */
+export const logFatalError = (error: unknown): Effect.Effect<void> => {
+  if (error instanceof LoggedError) return Effect.void;
+
+  const eventContext =
+    error instanceof IndexingFunctionError ||
+    error instanceof DelayedInsertError
+      ? error.eventContext
+      : undefined;
+
+  return Effect.logError({
+    msg: getErrorSpec(error)?.logMsg ?? "Unexpected error",
+    ...(eventContext !== undefined
+      ? {
+          event: eventContext.event,
+          chain: eventContext.chain,
+          chain_id: eventContext.chainId,
+          block_number: eventContext.blockNumber,
+        }
+      : {}),
+    ...(error instanceof ServerStartError && error.port !== undefined
+      ? { port: error.port }
+      : {}),
+    ...(error instanceof SyncError && error.chain !== undefined
+      ? { chain: error.chain }
+      : {}),
+    error,
+  });
+};
 
 /**
  * Run the program of a command as the process, and exit with the code that
@@ -18,11 +52,7 @@ export const getExitCode = (error: unknown) =>
  *
  * The shutdown sequence starts when the program returns or fails, or the
  * process receives SIGINT, SIGTERM, or SIGQUIT. It interrupts the program and
- * closes its scope, with a grace period of 5 seconds. It logs `Started
- * shutdown sequence`, except after a program that completes with code 0.
- *
- * @dev A failed program is logged as `uncaughtException`, like an error that
- * a command threw before.
+ * closes its scope, with a grace period of 5 seconds.
  */
 export const runMain = ({
   options,
@@ -106,14 +136,13 @@ export const runMain = ({
   // Note: `ponder dev` handles these errors itself, so that a user error only
   // stops the app until the next hot reload.
   if (options.command !== "dev") {
-    const onError =
-      (msg: "uncaughtException" | "unhandledRejection") => (error: Error) => {
-        logUnsafe(Effect.logError({ msg, error }));
-        exit(getExitCode(error));
-      };
+    const onError = (error: unknown) => {
+      logUnsafe(logFatalError(error));
+      exit(getExitCode(error));
+    };
 
-    process.on("uncaughtException", onError("uncaughtException"));
-    process.on("unhandledRejection", onError("unhandledRejection"));
+    process.on("uncaughtException", onError);
+    process.on("unhandledRejection", onError);
   }
 
   main.addObserver((result) => {
@@ -124,7 +153,7 @@ export const runMain = ({
     if (isShuttingDown) return;
 
     const error = Cause.squash(result.cause);
-    logUnsafe(Effect.logError({ msg: "uncaughtException", error }));
+    logUnsafe(logFatalError(error));
     exit(getExitCode(error));
   });
 };

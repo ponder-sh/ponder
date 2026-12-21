@@ -27,7 +27,7 @@ import {
 import { buildOptions } from "../../internal/options.js";
 import { startClockEffect } from "../../utils/timer.js";
 import type { CliOptions } from "../ponder.js";
-import { failBuild, isBuildFailed } from "../utils/command.js";
+import { failBuild } from "../utils/command.js";
 import { runMain } from "../utils/exit.js";
 
 export function prune({ cliOptions }: { cliOptions: CliOptions }) {
@@ -51,7 +51,7 @@ export function prune({ cliOptions }: { cliOptions: CliOptions }) {
     );
     yield* build
       .databaseDiagnostic({ preBuild })
-      .pipe(failBuild("diagnostic", 75), Effect.provideService(Db, db));
+      .pipe(failBuild("diagnostic"), Effect.provideService(Db, db));
 
     const ponderSchemas = yield* db.admin.query((db) =>
       db
@@ -262,7 +262,7 @@ export function prune({ cliOptions }: { cliOptions: CliOptions }) {
     }
 
     return 0;
-  }).pipe(Effect.catchIf(isBuildFailed, ({ code }) => Effect.succeed(code)));
+  }).pipe(Effect.catchTag("LoggedError", ({ code }) => Effect.succeed(code)));
 
   runMain({ options, logLevel: "warn", program });
 }

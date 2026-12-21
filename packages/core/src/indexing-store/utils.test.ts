@@ -4,7 +4,7 @@ import { ALICE } from "../_test/constants.js";
 import { onchainTable } from "../drizzle/onchain.js";
 import {
   BigIntSerializationError,
-  NonRetryableUserError,
+  InvalidStoreOperationError,
   NotNullConstraintError,
 } from "../internal/errors.js";
 import { validateUpdateSet } from "./index.js";
@@ -215,7 +215,7 @@ test("validateUpdateSet() primary key", () => {
 
   expect(() =>
     validateUpdateSet(table, { address: ALICE }, prev, cache),
-  ).toThrow(NonRetryableUserError);
+  ).toThrow(InvalidStoreOperationError);
   expect(() =>
     validateUpdateSet(table, { address: ALICE }, prev, cache),
   ).toThrowErrorMatchingInlineSnapshot(

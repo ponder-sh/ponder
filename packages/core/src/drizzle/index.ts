@@ -17,7 +17,7 @@ export const getPrimaryKeyColumns = (
       if (column.name === name) return js;
     }
 
-    throw "unreachable";
+    throw new Error("unreachable");
   };
 
   if (primaryKeys.length > 0) {

@@ -24,29 +24,32 @@ import {
   isHex,
   type LogTopic,
   type PublicRpcSchema,
-  type RpcError,
   type RpcTransactionReceipt,
 } from "viem";
+import {
+  addErrorMeta,
+  BlockNotFoundError,
+  BuildError,
+  RpcCustomTransportError,
+  type RpcError,
+  RpcNetworkError,
+  RpcProviderError,
+  RpcTimeoutError,
+  type RpcTransportError,
+  TransactionReceiptNotFoundError,
+} from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import { Options } from "../internal/options.js";
 import type { Chain, SyncBlock, SyncBlockHeader } from "../internal/types.js";
 import type { DebugRpcSchema } from "../utils/debug.js";
 import { randomUUID } from "../utils/random.js";
 import { startClockEffect } from "../utils/timer.js";
-import {
-  BlockNotFoundError,
-  eth_getBlockByNumber,
-  standardizeBlock,
-  TransactionReceiptNotFoundError,
-} from "./actions.js";
+import { eth_getBlockByNumber, standardizeBlock } from "./actions.js";
 import { makeHttpTransport } from "./http.js";
 import {
   makeCustomTransport,
-  RpcNetworkError,
   type RpcSubscribeTransport,
-  RpcTimeoutError,
   type RpcTransport,
-  type RpcTransportError,
 } from "./transport.js";
 import { makeWebSocketTransport, WebSocketClosedError } from "./webSocket.js";
 
@@ -96,7 +99,7 @@ export type Rpc = {
   request: <TParameters extends RequestParameters>(
     parameters: TParameters,
     context?: RequestContext,
-  ) => Effect.Effect<RequestReturnType<TParameters["method"]>, Error>;
+  ) => Effect.Effect<RequestReturnType<TParameters["method"]>, RpcError>;
   /**
    * Stream of new blocks, from a WebSocket `newHeads` subscription, or from
    * polling the latest block. A failed poll is emitted as a failure, and
@@ -105,7 +108,9 @@ export type Rpc = {
    * @dev Each run of the stream has its own subscription, which ends when the
    * stream ends.
    */
-  subscribe: Stream.Stream<Result.Result<SyncBlock | SyncBlockHeader, Error>>;
+  subscribe: Stream.Stream<
+    Result.Result<SyncBlock | SyncBlockHeader, RpcError>
+  >;
 };
 
 const RETRY_COUNT = 9;
@@ -240,7 +245,7 @@ export type RpcTransports = {
  */
 export const makeRpcTransports = (
   chain: Chain,
-): Effect.Effect<RpcTransports, Error, Scope.Scope> =>
+): Effect.Effect<RpcTransports, BuildError, Scope.Scope> =>
   Effect.gen(function* () {
     const transports: RpcTransport[] = [];
 
@@ -257,7 +262,9 @@ export const makeRpcTransports = (
           );
         } else {
           return yield* Effect.fail(
-            new Error(`Unsupported RPC URL protocol: ${protocol}`),
+            new BuildError({
+              message: `Unsupported RPC URL protocol: ${protocol}`,
+            }),
           );
         }
       }
@@ -278,9 +285,9 @@ export const makeRpcTransports = (
     const protocol = new url.URL(chain.ws).protocol;
     if (protocol !== "wss:" && protocol !== "ws:") {
       return yield* Effect.fail(
-        new Error(
-          `Inconsistent RPC URL protocol: ${protocol}. Expected wss or ws.`,
-        ),
+        new BuildError({
+          message: `Inconsistent RPC URL protocol: ${protocol}. Expected wss or ws.`,
+        }),
       );
     }
 
@@ -297,7 +304,7 @@ export const makeRpcTransports = (
  */
 export const createRpcs = (
   chains: Chain[],
-): Effect.Effect<Rpc[], Error, Metrics | Options | Scope.Scope> =>
+): Effect.Effect<Rpc[], BuildError, Metrics | Options | Scope.Scope> =>
   Effect.gen(function* () {
     const options = yield* Options;
     return yield* Effect.forEach(chains, (chain) =>
@@ -514,7 +521,7 @@ export const createRpc = ({
     const request = (
       body: RequestParameters,
       context: Parameters<Rpc["request"]>[1],
-    ): Effect.Effect<unknown, Error> =>
+    ): Effect.Effect<unknown, RpcError> =>
       Effect.gen(function* () {
         const log = (log: Effect.Effect<void>) =>
           context?.logAnnotations
@@ -575,9 +582,13 @@ export const createRpc = ({
             }
 
             const result = yield* bucket.request(body, id).pipe(
-              Effect.flatMap((response) => {
+              Effect.flatMap((response): Effect.Effect<unknown, RpcError> => {
                 if (response === undefined) {
-                  return Effect.fail(new Error("Response is undefined"));
+                  return Effect.fail(
+                    new RpcProviderError({
+                      message: `Received undefined '${body.method}' response from ${bucket.hostname}`,
+                    }),
+                  );
                 }
 
                 if (
@@ -659,7 +670,7 @@ export const createRpc = ({
             ) {
               const getLogsErrorResponse = getLogsRetryHelper({
                 params: body.params as GetLogsRetryHelperParameters["params"],
-                error: error as RpcError,
+                error,
               });
 
               if (getLogsErrorResponse.shouldRetry) {
@@ -677,10 +688,10 @@ export const createRpc = ({
 
                 return yield* Effect.fail(error);
               } else {
-                // @ts-expect-error
-                error.meta = [
+                addErrorMeta(
+                  error,
                   "Tip: Use the ethGetLogsBlockRange option to override the default behavior for this chain",
-                ];
+                );
               }
             }
 
@@ -820,7 +831,7 @@ export const createRpc = ({
       // @ts-expect-error
       request,
       subscribe: Stream.callback<
-        Result.Result<SyncBlock | SyncBlockHeader, Error>
+        Result.Result<SyncBlock | SyncBlockHeader, RpcError>
       >((queue) =>
         Effect.gen(function* () {
           /** Polls run in the background, so a slow poll doesn't delay the next one. */
@@ -909,7 +920,16 @@ export const createRpc = ({
                             method: "eth_subscribe",
                             params: ["newHeads"],
                           }),
-                        catch: (error) => error as Error,
+                        catch: (error): RpcError =>
+                          error instanceof RpcProviderError
+                            ? error
+                            : new RpcProviderError({
+                                message:
+                                  error instanceof Error
+                                    ? error.message
+                                    : String(error),
+                                cause: error,
+                              }),
                       });
                       yield* Effect.logTrace({
                         msg: "Received successful JSON-RPC WebSocket subscription data",
@@ -982,8 +1002,11 @@ const isClosed = (error: Error) =>
  *
  * @dev Custom transports throw viem's `TimeoutError`.
  */
-const isTimeoutError = (error: Error) =>
-  error instanceof RpcTimeoutError || error.name === "TimeoutError";
+const isTimeoutError = (error: RpcError) =>
+  error instanceof RpcTimeoutError ||
+  (error instanceof RpcCustomTransportError &&
+    error.cause instanceof Error &&
+    error.cause.name === "TimeoutError");
 
 /** JSON-RPC error codes that fail the same way when retried. */
 const NON_RETRYABLE_CODES = new Set([
@@ -1017,7 +1040,7 @@ const NON_RETRYABLE_STATUSES = new Set([
  *
  * @link https://github.com/wevm/viem/blob/main/src/utils/buildtask.ts#L192
  */
-function shouldRetry(error: Error) {
+function shouldRetry(error: RpcError) {
   if ("code" in error && typeof error.code === "number") {
     if (NON_RETRYABLE_CODES.has(error.code)) return false;
     // eth_call reverted

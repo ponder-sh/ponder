@@ -3,18 +3,13 @@
     {
       "pretty": [
         "ERROR Error while processing event event=Token:setup chain=mainnet block_number=0",
-        "Error: Failed to initialize Token setup state",
-        "",
+        "IndexingFunctionError: Failed to execute indexing function \"Token:setup\"",
+        "caused by: Error: Failed to initialize Token setup state",
+        "    at <stack>",
         "caused by: Error: Missing initial seed metadata",
+        "    at <stack>",
         "Block:",
         "  number   0"
-      ],
-      "run": 0
-    },
-    {
-      "pretty": [
-        "ERROR unhandledRejection",
-        "IndexingFunctionError: Failed to initialize Token setup state"
       ],
       "run": 0
     }
@@ -36,9 +31,14 @@
       "run": 0
     },
     {
-      "fields": {},
+      "fields": {
+        "block_number": 0,
+        "chain": "mainnet",
+        "chain_id": 1,
+        "event": "Token:setup"
+      },
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Error while processing event",
       "run": 0
     }
   ],

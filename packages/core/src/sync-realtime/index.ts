@@ -8,6 +8,7 @@ import {
   numberToHex,
   zeroHash,
 } from "viem";
+import { SyncError, type SyncPipelineError } from "../internal/errors.js";
 import { Metrics } from "../internal/metrics.js";
 import { tripwire } from "../internal/tripwire.js";
 import type {
@@ -95,8 +96,8 @@ export type RealtimeSync = {
    * updated after the consumer handles each event.
    */
   events<E, R>(
-    heads: Stream.Stream<Result.Result<Head, Error>, E, R>,
-  ): Stream.Stream<RealtimeSyncEvent, Error | E, R>;
+    heads: Stream.Stream<Result.Result<Head, SyncPipelineError>, E, R>,
+  ): Stream.Stream<RealtimeSyncEvent, SyncPipelineError | E, R>;
 };
 
 export type BlockWithEventData = {
@@ -212,7 +213,7 @@ export const createRealtimeSync = (
      */
     const fetchBlockEventData = (
       maybeBlockHeader: SyncBlock | SyncBlockHeader,
-    ): Effect.Effect<BlockWithEventData, Error> =>
+    ): Effect.Effect<BlockWithEventData, SyncPipelineError> =>
       Effect.gen(function* () {
         const context = {
           logAnnotations: { action: "fetch_block_data" },
@@ -419,7 +420,13 @@ export const createRealtimeSync = (
                   }
                   continue;
                 } else {
-                  return yield* Effect.fail(error as Error);
+                  return yield* Effect.fail(
+                    new SyncError({
+                      message: `Failed to extract child address for factory "${factory.sourceId}"`,
+                      chain: args.chain.name,
+                      cause: error,
+                    }),
+                  );
                 }
               }
               const fragmentId = getFactoryFragmentId(factory, log.address);
@@ -893,7 +900,10 @@ export const createRealtimeSync = (
      */
     const reconcileReorg = (
       block: SyncBlock | SyncBlockHeader,
-    ): Effect.Effect<Extract<RealtimeSyncEvent, { type: "reorg" }>, Error> =>
+    ): Effect.Effect<
+      Extract<RealtimeSyncEvent, { type: "reorg" }>,
+      SyncPipelineError
+    > =>
       Effect.gen(function* () {
         const context = {
           logAnnotations: { action: "reconcile_reorg" },
@@ -948,9 +958,10 @@ export const createRealtimeSync = (
             });
 
             return yield* Effect.fail(
-              new Error(
-                `Encountered unrecoverable '${args.chain.name}' reorg beyond finalized block ${hexToNumber(finalizedBlock.number)}`,
-              ),
+              new SyncError({
+                message: `Encountered unrecoverable '${args.chain.name}' reorg beyond finalized block ${hexToNumber(finalizedBlock.number)}`,
+                chain: args.chain.name,
+              }),
             );
           } else {
             remoteBlock = yield* eth_getBlockByHash(
@@ -1025,7 +1036,7 @@ export const createRealtimeSync = (
     const reconcileBlock = (
       blockWithEventData: BlockWithEventData,
       isAccepted?: Deferred.Deferred<boolean>,
-    ): Stream.Stream<RealtimeSyncEvent, Error> =>
+    ): Stream.Stream<RealtimeSyncEvent, SyncPipelineError> =>
       Stream.unwrap(
         Effect.gen(function* () {
           const endClock = yield* startClockEffect;
@@ -1290,9 +1301,9 @@ export const createRealtimeSync = (
            * `error` once the retry budget is exhausted.
            */
           const onFailure = (
-            error: Error,
+            error: SyncPipelineError,
             block?: SyncBlock | SyncBlockHeader,
-          ): Effect.Effect<void, Error> =>
+          ): Effect.Effect<void, SyncPipelineError> =>
             Effect.gen(function* () {
               yield* Effect.logWarning({
                 msg: "Failed to fetch latest block",
@@ -1320,7 +1331,7 @@ export const createRealtimeSync = (
           const reconcileHead = ({
             block,
             isAccepted,
-          }: Head): Stream.Stream<RealtimeSyncEvent, Error> =>
+          }: Head): Stream.Stream<RealtimeSyncEvent, SyncPipelineError> =>
             Stream.unwrap(
               Effect.gen(function* () {
                 yield* Effect.logDebug({
@@ -1358,8 +1369,17 @@ export const createRealtimeSync = (
                 );
               }),
             ).pipe(
-              // Note: Errors thrown by bugs are defects. They are handled like failures.
-              Stream.catchDefect((defect) => Stream.fail(defect as Error)),
+              // Note: Malformed provider data can throw. Retry it like a failure.
+              Stream.catchDefect((defect) =>
+                Stream.fail(
+                  new SyncError({
+                    message:
+                      defect instanceof Error ? defect.message : String(defect),
+                    chain: args.chain.name,
+                    cause: defect,
+                  }),
+                ),
+              ),
               Stream.catch((error) =>
                 Stream.fromEffectDrain(
                   Effect.gen(function* () {

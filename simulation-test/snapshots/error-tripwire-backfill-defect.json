@@ -2,9 +2,11 @@
   "errors": [
     {
       "pretty": [
-        "ERROR unhandledRejection",
+        "ERROR Unexpected error",
         "TripwireError: Invariant violation during backfill batch",
-        "caused by: Error: Corrupted checkpoint ordering state"
+        "    at <stack>",
+        "caused by: Error: Corrupted checkpoint ordering state",
+        "    at <stack>"
       ],
       "run": 0
     }
@@ -28,7 +30,7 @@
     {
       "fields": {},
       "level": "error",
-      "msg": "unhandledRejection",
+      "msg": "Unexpected error",
       "run": 0
     }
   ],

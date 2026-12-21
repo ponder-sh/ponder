@@ -1,0 +1,69 @@
+{
+  "seed": "scenario-err-unique-live",
+  "duration": 120000,
+  "mineUntil": 20000,
+  "startTime": 1735689600000,
+  "chains": [
+    {
+      "id": 1,
+      "name": "mainnet",
+      "blockTime": 2,
+      "phase": 0.0,
+      "historicalBlocks": 15,
+      "activity": [4, 6, 8],
+      "reorgRate": 0,
+      "maxReorgDepth": 0,
+      "reorgWindow": 10
+    }
+  ],
+  "apps": [
+    {
+      "id": "app0",
+      "ordering": "multichain",
+      "chains": ["mainnet"],
+      "contracts": [
+        {
+          "name": "Token",
+          "kind": "token",
+          "events": ["Transfer"],
+          "chains": {
+            "mainnet": {
+              "startBlock": 0,
+              "address": { "kind": "single", "token": 0 },
+              "filter": "none",
+              "includeTransactionReceipts": false,
+              "includeCallTraces": false
+            }
+          },
+          "functions": [],
+          "setup": false
+        }
+      ],
+      "accounts": [],
+      "blocks": [],
+      "indexing": {
+        "dbRate": 0.2,
+        "clientRate": 0,
+        "fieldRate": 0.2,
+        "sql": false,
+        "skipRate": 0
+      }
+    }
+  ],
+  "runs": [
+    {
+      "app": 0,
+      "stopAt": 120000,
+      "stop": "graceful",
+      "expectError": true
+    }
+  ],
+  "faults": [
+    {
+      "kind": "indexing",
+      "error": "unique-constraint",
+      "event": "Token:Transfer",
+      "onBlock": 18
+    }
+  ]
+}
