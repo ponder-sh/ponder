@@ -418,7 +418,7 @@ export const createIndexingStore = ({
                     }
                   },
                 ),
-                // biome-ignore lint/suspicious/noThenProperty: The returned object is intentionally thenable for the query API.
+                // Intentionally thenable for the query API.
                 then: (onFulfilled, onRejected) =>
                   storeMethodWrapper(async () => {
                     metrics.incrementIndexingStoreQueries(

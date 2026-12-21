@@ -41,10 +41,14 @@ export namespace Virtual {
     blocks extends Config["blocks"],
   > =
     | {
-        [name in keyof contracts]: `${name & string}:${_FormatEventNames<contracts[name]> | Setup}`;
+        [
+          name in keyof contracts
+        ]: `${name & string}:${_FormatEventNames<contracts[name]> | Setup}`;
       }[keyof contracts]
     | {
-        [name in keyof accounts]: `${name & string}:${"transaction" | "transfer"}:${"from" | "to"}`;
+        [
+          name in keyof accounts
+        ]: `${name & string}:${"transaction" | "transfer"}:${"from" | "to"}`;
       }[keyof accounts]
     | {
         [name in keyof blocks]: `${name & string}:block`;
@@ -179,13 +183,12 @@ export namespace Virtual {
     ///
     sourceName extends ExtractSourceName<name> = ExtractSourceName<name>,
     sourceChain = sourceName extends sourceName
-      ?
-          | (unknown extends config["contracts"][sourceName]["chain"]
-              ? never
-              : config["contracts"][sourceName]["chain"])
-          | (unknown extends config["blocks"][sourceName]["chain"]
-              ? never
-              : config["blocks"][sourceName]["chain"])
+      ? | (unknown extends config["contracts"][sourceName]["chain"]
+            ? never
+            : config["contracts"][sourceName]["chain"])
+        | (unknown extends config["blocks"][sourceName]["chain"]
+            ? never
+            : config["blocks"][sourceName]["chain"])
       : never,
   > = {
     contracts: {

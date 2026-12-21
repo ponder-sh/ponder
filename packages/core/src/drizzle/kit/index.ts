@@ -1052,40 +1052,20 @@ const generatePgSnapshot = (
 
   const combinedViews = [...views];
   for (const view of combinedViews) {
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    // biome-ignore lint/style/useConst: The value is assigned once from the view config destructuring.
-    let viewName;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    // biome-ignore lint/style/useConst: The value is assigned once from the view config destructuring.
-    let schema;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    // biome-ignore lint/style/useConst: The value is assigned once from the view config destructuring.
-    let query;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    let selectedFields;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    // biome-ignore lint/style/useConst: The value is assigned once from the view config destructuring.
-    let isExisting;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    // biome-ignore lint/style/useConst: The value is assigned once from the view config destructuring.
-    let withOption;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    let tablespace;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    let using;
-    // biome-ignore lint/suspicious/noImplicitAnyLet: The view config is assigned below to shared variables.
-    let withNoData;
     const materialized: boolean = false;
+    const tablespace = undefined;
+    const using = undefined;
+    const withNoData = undefined;
 
     // if (is(view, PgView)) {
-    ({
+    const {
       name: viewName,
       schema,
       query,
       selectedFields,
       isExisting,
       with: withOption,
-    } = getViewConfig(view));
+    } = getViewConfig(view);
     // } else {
     // 	({ name: viewName, schema, query, selectedFields, isExisting, with: withOption, tablespace, using, withNoData } =
     // 		getMaterializedViewConfig(view));

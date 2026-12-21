@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { log, runPonder } from "./harness.js";
 
-let db = drizzle(process.env.DATABASE_URL!, { casing: "snake_case" });
+const db = drizzle(process.env.DATABASE_URL!, { casing: "snake_case" });
 
 // inputs
 
@@ -16,10 +16,6 @@ if (APP_ID === undefined) {
 
 // 1. Create database
 await db.execute(sql.raw(`CREATE DATABASE "benchmark_${APP_ID}"`));
-
-db = drizzle(`${process.env.DATABASE_URL!}/benchmark_${APP_ID}`, {
-  casing: "snake_case",
-});
 
 // 2. Copy expected data
 

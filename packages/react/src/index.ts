@@ -7,7 +7,7 @@ export {
 } from "./hook.js";
 export { getPonderQueryOptions } from "./utils.js";
 
-// biome-ignore lint/suspicious/noEmptyInterface: Required for module augmentation.
+// Required for module augmentation.
 export interface Register {}
 
 export type ResolvedSchema = Register extends { schema: infer schema }

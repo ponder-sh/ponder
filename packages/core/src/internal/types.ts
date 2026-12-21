@@ -50,11 +50,7 @@ export type IndexingFunctions = {
 
 /** Filter definition based on the fundamental data model of the Ethereum blockchain. */
 export type Filter =
-  | LogFilter
-  | BlockFilter
-  | TransferFilter
-  | TransactionFilter
-  | TraceFilter;
+  LogFilter | BlockFilter | TransferFilter | TransactionFilter | TraceFilter;
 
 /**
  * Filter that matches addresses.
@@ -418,34 +414,19 @@ export type LightBlock = Pick<
 
 export type RequiredBlockColumns = "timestamp" | "number" | "hash";
 export type RequiredTransactionColumns =
-  | "transactionIndex"
-  | "from"
-  | "to"
-  | "hash"
-  | "type";
+  "transactionIndex" | "from" | "to" | "hash" | "type";
 export type RequiredTransactionReceiptColumns = "status" | "from" | "to";
 export type RequiredTraceColumns =
-  | "from"
-  | "to"
-  | "input"
-  | "output"
-  | "value"
-  | "type"
-  | "traceAddress";
+  "from" | "to" | "input" | "output" | "value" | "type" | "traceAddress";
 export type RequiredLogColumns = keyof Log;
 
 export type RequiredInternalBlockColumns = RequiredBlockColumns;
 export type RequiredInternalTransactionColumns =
-  | RequiredTransactionColumns
-  | "blockNumber";
+  RequiredTransactionColumns | "blockNumber";
 export type RequiredInternalTransactionReceiptColumns =
-  | RequiredTransactionReceiptColumns
-  | "blockNumber"
-  | "transactionIndex";
+  RequiredTransactionReceiptColumns | "blockNumber" | "transactionIndex";
 export type RequiredInternalTraceColumns =
-  | RequiredTraceColumns
-  | "blockNumber"
-  | "transactionIndex";
+  RequiredTraceColumns | "blockNumber" | "transactionIndex";
 export type InternalBlock = PartialExcept<Block, RequiredBlockColumns>;
 export type InternalTransaction = PartialExcept<
   Transaction,
@@ -495,11 +476,7 @@ export type RawEvent = {
 };
 
 export type Event =
-  | BlockEvent
-  | TransactionEvent
-  | TraceEvent
-  | LogEvent
-  | TransferEvent;
+  BlockEvent | TransactionEvent | TraceEvent | LogEvent | TransferEvent;
 
 export type SetupEvent = {
   type: "setup";

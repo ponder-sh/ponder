@@ -596,9 +596,8 @@ test("buildEvents() trace index ignores traces that match no filter", async () =
     chainId: 1,
   });
 
-  expect(
-    exact.map((event) => event.trace!.traceAddress),
-  ).toMatchInlineSnapshot(`
+  expect(exact.map((event) => event.trace!.traceAddress))
+    .toMatchInlineSnapshot(`
     [
       [],
       [
@@ -610,9 +609,8 @@ test("buildEvents() trace index ignores traces that match no filter", async () =
   expect(superset.map((event) => event.checkpoint)).toStrictEqual(
     exact.map((event) => event.checkpoint),
   );
-  expect(
-    exact.map((event) => decodeCheckpoint(event.checkpoint).eventIndex),
-  ).toMatchInlineSnapshot(`
+  expect(exact.map((event) => decodeCheckpoint(event.checkpoint).eventIndex))
+    .toMatchInlineSnapshot(`
     [
       0n,
       1n,

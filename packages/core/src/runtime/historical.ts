@@ -268,9 +268,10 @@ export const getHistoricalEventsOmnichain = (params: {
             getChainEvents(chain, isCatchup),
           ),
         ).pipe(
-          Stream.map(
-            (result): HistoricalEventsOmnichain => ({ type: "events", result }),
-          ),
+          Stream.map((result): HistoricalEventsOmnichain => ({
+            type: "events",
+            result,
+          })),
           Stream.concat(
             Stream.unwrap(
               Effect.gen(function* () {

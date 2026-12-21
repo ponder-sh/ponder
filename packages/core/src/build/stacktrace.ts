@@ -104,7 +104,9 @@ export function parseViteError(file: string, error: Error): Error {
   // This can throw with "Cannot set property message of [object Object] which has only a getter"
   try {
     resolvedError.message = `Error while ${verb} ${file}: ${resolvedError.message}`;
-  } catch (_e) {}
+  } catch {
+    // Some errors expose `message` as a getter-only property.
+  }
 
   return resolvedError;
 }

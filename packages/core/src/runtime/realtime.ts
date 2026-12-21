@@ -738,22 +738,21 @@ export const getRealtimeChainEvents = (params: {
                 indexing_step: "fetch block data",
               }),
           }),
-        Stream.mapEffect(
-          (result): Effect.Effect<Result.Result<Head, Error>> =>
-            Effect.gen(function* () {
-              if (Result.isFailure(result)) return result;
+        Stream.mapEffect((result): Effect.Effect<Result.Result<Head, Error>> =>
+          Effect.gen(function* () {
+            if (Result.isFailure(result)) return result;
 
-              const { block, endClock } = result.success;
-              const arrivalMs = yield* Clock.currentTimeMillis;
-              const isAccepted = yield* Deferred.make<boolean>();
+            const { block, endClock } = result.success;
+            const arrivalMs = yield* Clock.currentTimeMillis;
+            const isAccepted = yield* Deferred.make<boolean>();
 
-              yield* Effect.forkIn(
-                onAccepted(block, isAccepted, endClock, arrivalMs),
-                scope,
-              );
+            yield* Effect.forkIn(
+              onAccepted(block, isAccepted, endClock, arrivalMs),
+              scope,
+            );
 
-              return Result.succeed({ block, isAccepted });
-            }),
+            return Result.succeed({ block, isAccepted });
+          }),
         ),
       );
 

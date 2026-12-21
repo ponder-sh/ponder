@@ -345,11 +345,9 @@ export type ProfilePattern = Pick<
   "abi" | "functionName"
 > & {
   address:
-    | { type: "constant"; value: unknown }
-    | { type: "derived"; value: string[] };
+    { type: "constant"; value: unknown } | { type: "derived"; value: string[] };
   args?: (
-    | { type: "constant"; value: unknown }
-    | { type: "derived"; value: string[] }
+    { type: "constant"; value: unknown } | { type: "derived"; value: string[] }
   )[];
   cache?: "immutable";
 };
@@ -504,8 +502,7 @@ export const createCachedViemClient = ({
           method === "eth_call" &&
           params[0]?.data?.startsWith(MULTICALL_SELECTOR)
         ) {
-          let blockNumber: Hex | "latest" | undefined;
-          [, blockNumber] = params;
+          const [, blockNumber]: [unknown, Hex | "latest" | undefined] = params;
 
           const multicallRequests = decodeFunctionData({
             abi: multicall3Abi,
@@ -688,8 +685,8 @@ export const createCachedViemClient = ({
           // another layer of array nesting.
           // Fixed by this commit https://github.com/wevm/viem/commit/9c442de0ff38ac1f654b5c751d292e9a9f8d574c
 
-          const resultsToEncode = requests.map(
-            (request) => results.get(request)!,
+          const resultsToEncode = requests.map((request) =>
+            results.get(request)!,
           );
 
           try {

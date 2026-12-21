@@ -17,11 +17,11 @@ Join [Ponder's telegram chat](https://t.me/pondersh) for support, feedback, and 
 
 ## Features
 
-* Index any contract or account on any EVM-compatible chain
-* Write indexed data to Postgres
-* Query indexed data over HTTP using GraphQL or SQL
-* Build rapidly with a powerful local development server
-* Deploy anywhere that runs Node.js or Bun
+- Index any contract or account on any EVM-compatible chain
+- Write indexed data to Postgres
+- Query indexed data over HTTP using GraphQL or SQL
+- Build rapidly with a powerful local development server
+- Deploy anywhere that runs Node.js or Bun
 
 ## Quickstart
 
@@ -62,10 +62,10 @@ Ponder fetches event logs for the contracts in `ponder.config.ts`, and passes th
 
 import { createConfig } from "ponder";
 import { BaseRegistrarAbi } from "./abis/BaseRegistrar";
- 
+
 export default createConfig({
   chains: {
-    mainnet: { 
+    mainnet: {
       id: 1,
       rpc: "https://eth-mainnet.g.alchemy.com/v2/...",
     },

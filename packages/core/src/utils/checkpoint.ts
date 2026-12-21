@@ -101,7 +101,6 @@ export const decodeCheckpoint = (checkpoint: string): Checkpoint => {
   const eventIndex = BigInt(
     checkpoint.slice(offset, offset + EVENT_INDEX_DIGITS),
   );
-  offset += EVENT_INDEX_DIGITS;
 
   return {
     blockTimestamp,

@@ -47,9 +47,8 @@ test("getFilterBlockRange() merges filter and pagination bounds", () => {
     }
   `);
 
-  expect(
-    getFilterBlockRange({ filters: [], fromBlock: 20, toBlock: 90 }),
-  ).toMatchInlineSnapshot(`
+  expect(getFilterBlockRange({ filters: [], fromBlock: 20, toBlock: 90 }))
+    .toMatchInlineSnapshot(`
     {
       "fromBlock": 20,
       "toBlock": 90,

@@ -73,9 +73,8 @@ test("setDatabaseSchema relations", () => {
   const db = drizzle(() => Promise.resolve({ rows: [] }), { schema });
 
   expect(getTableConfig(friendRelation.table).schema).toBe("hi-kevin");
-  expect(
-    db.query.person.findMany({ with: { friend: true } }).toSQL(),
-  ).toMatchInlineSnapshot(`
+  expect(db.query.person.findMany({ with: { friend: true } }).toSQL())
+    .toMatchInlineSnapshot(`
     {
       "params": [
         1,

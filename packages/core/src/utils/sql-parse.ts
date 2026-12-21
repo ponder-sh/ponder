@@ -7,7 +7,7 @@ import type {
 } from "@pgsql/types";
 
 type ValidatorNode<
-  node extends Node extends infer T ? (T extends T ? keyof T : never) : never,
+  node extends (Node extends infer T ? (T extends T ? keyof T : never) : never),
 > = {
   node: node | (string & {});
   children: (node: Extract<Node, { [key in node]: unknown }>[node]) => Node[];

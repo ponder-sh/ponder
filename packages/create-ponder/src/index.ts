@@ -235,6 +235,7 @@ export async function run({
   });
   if (!templateValidation.valid) throw new ValidationError(templateValidation);
 
+  // eslint-disable-next-line no-unassigned-vars -- Reserved for template config generation.
   let config: SerializableConfig | undefined;
 
   log();

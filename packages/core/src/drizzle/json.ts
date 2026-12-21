@@ -116,7 +116,7 @@ export class PgJsonb<
 > extends PgColumn<T> {
   static override readonly [entityKind]: string = "PgJsonb";
 
-  // biome-ignore lint/complexity/noUselessConstructor: The constructor preserves the generated Drizzle subclass shape.
+  // Preserves the generated Drizzle subclass shape.
   constructor(
     table: AnyPgTable<{ name: T["tableName"] }>,
     config: PgJsonbBuilder<T>["config"],

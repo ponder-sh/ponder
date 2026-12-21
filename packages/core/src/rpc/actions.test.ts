@@ -94,9 +94,8 @@ test("debug trace actions exclude reverted traces and their children", async () 
     debug_traceBlockByNumber(rpc, ["0x1", { tracer: "callTracer" }]),
   );
 
-  expect(
-    traces.map((trace) => trace.trace.traceAddress),
-  ).toMatchInlineSnapshot(`
+  expect(traces.map((trace) => trace.trace.traceAddress))
+    .toMatchInlineSnapshot(`
     [
       [],
       [
@@ -184,9 +183,8 @@ test("eth_getLogs sorts logs by block number and log index", async () => {
   const result = await Effect.runPromise(
     eth_getLogs(rpc, [{ fromBlock: "0x1", toBlock: "0x2" }]),
   );
-  expect(
-    result.map(({ blockNumber, logIndex }) => [blockNumber, logIndex]),
-  ).toMatchInlineSnapshot(`
+  expect(result.map(({ blockNumber, logIndex }) => [blockNumber, logIndex]))
+    .toMatchInlineSnapshot(`
     [
       [
         "0x1",
@@ -221,9 +219,8 @@ test("standardizeTransactions() sorts transactions by transaction index", () => 
     ] as unknown as SyncTransaction[],
     { method: "eth_getBlockByNumber", params: ["0x1", true] },
   );
-  expect(
-    transactions.map(({ transactionIndex }) => transactionIndex),
-  ).toMatchInlineSnapshot(`
+  expect(transactions.map(({ transactionIndex }) => transactionIndex))
+    .toMatchInlineSnapshot(`
     [
       "0x0",
       "0x1",
@@ -286,13 +283,12 @@ test("eth_getLogsWithPagination yields pages lazily and grows the range", async 
   `);
 
   const pages: { logs: SyncLog[]; fromBlock: number; toBlock: number }[] = [];
-  for (let page = await generator.next(); !page.done; ) {
+  for (let page = await generator.next(); !page.done;) {
     pages.push(page.value);
     page = await generator.next();
   }
-  expect(
-    pages.map(({ fromBlock, toBlock }) => [fromBlock, toBlock]),
-  ).toMatchInlineSnapshot(`
+  expect(pages.map(({ fromBlock, toBlock }) => [fromBlock, toBlock]))
+    .toMatchInlineSnapshot(`
     [
       [
         500,
@@ -475,9 +471,8 @@ test("eth_getTransactionReceipts falls back to eth_getTransactionReceipt per RPC
     { request: { method: "eth_getTransactionReceipt", params: [hash] } },
   ]);
   await Effect.runPromise(eth_getTransactionReceipts(rpc, params));
-  expect(
-    request.mock.calls.map(([request]) => request.method),
-  ).toMatchInlineSnapshot(`
+  expect(request.mock.calls.map(([request]) => request.method))
+    .toMatchInlineSnapshot(`
     [
       "eth_getBlockReceipts",
       "eth_getTransactionReceipt",
@@ -514,9 +509,8 @@ test("eth_getTransactionReceipts sorts receipts by transaction index", async () 
   const [response] = await Effect.runPromise(
     eth_getTransactionReceipts(rpc, params),
   );
-  expect(
-    response!.receipts.map(({ transactionIndex }) => transactionIndex),
-  ).toMatchInlineSnapshot(`
+  expect(response!.receipts.map(({ transactionIndex }) => transactionIndex))
+    .toMatchInlineSnapshot(`
     [
       "0x0",
       "0x1",

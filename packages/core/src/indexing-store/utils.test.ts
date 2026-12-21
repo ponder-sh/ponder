@@ -37,9 +37,8 @@ test("normalizeUpdateSet $onUpdateFn", () => {
     version: t.integer().$onUpdateFn(() => 1),
   }));
 
-  expect(
-    normalizeUpdateSet(table, { balance: 5n, version: 2 }),
-  ).toMatchInlineSnapshot(`
+  expect(normalizeUpdateSet(table, { balance: 5n, version: 2 }))
+    .toMatchInlineSnapshot(`
     {
       "balance": 5n,
       "updatedAt": 10n,
@@ -100,18 +99,16 @@ test("normalize json", () => {
       // Note: The driver returns `value` parsed.
       expect(column.mapFromDriverValue(value)).toStrictEqual(value);
     }
-    expect(
-      normalizeColumn(column, { a: undefined, b: new Date(0) }, false),
-    ).toMatchInlineSnapshot(`
+    expect(normalizeColumn(column, { a: undefined, b: new Date(0) }, false))
+      .toMatchInlineSnapshot(`
       {
         "b": "1970-01-01T00:00:00.000Z",
       }
     `);
   }
 
-  expect(
-    normalizeColumn(table.metadatas, ["1", { a: 1 }], false),
-  ).toMatchInlineSnapshot(`
+  expect(normalizeColumn(table.metadatas, ["1", { a: 1 }], false))
+    .toMatchInlineSnapshot(`
     [
       "1",
       {
@@ -119,9 +116,8 @@ test("normalize json", () => {
       },
     ]
   `);
-  expect(
-    normalizeColumn(table.metadatas2, [[{ a: 1 }, "1"]], false),
-  ).toMatchInlineSnapshot(`
+  expect(normalizeColumn(table.metadatas2, [[{ a: 1 }, "1"]], false))
+    .toMatchInlineSnapshot(`
     [
       [
         {
@@ -146,9 +142,8 @@ test("normalizeRow() default, $default, $onUpdateFn", () => {
   }));
 
   // Note: `$onUpdateFn` also provides the insert value.
-  expect(
-    normalizeRow(table, { address: zeroAddress }, false),
-  ).toMatchInlineSnapshot(`
+  expect(normalizeRow(table, { address: zeroAddress }, false))
+    .toMatchInlineSnapshot(`
     {
       "address": "0x0000000000000000000000000000000000000000",
       "default": 0,

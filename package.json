@@ -12,7 +12,7 @@
   "scripts": {
     "build": "bun --bun --filter './packages/*' build",
     "format": "bun fmt",
-    "lint": "bun lint",
+    "lint": "bun lint --max-warnings=0",
     "lint:fix": "bun lint --fix",
     "test": "bun --filter './packages/*' test",
     "typecheck": "bun --filter './packages/*' typecheck",

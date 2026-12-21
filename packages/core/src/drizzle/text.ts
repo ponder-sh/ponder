@@ -74,7 +74,9 @@ export class PgText<
 
         return value.replace(/\0/g, "");
       }
-    } catch {}
+    } catch {
+      // Non-string values (or values without `.match`) are returned as-is.
+    }
     return value;
   }
 }

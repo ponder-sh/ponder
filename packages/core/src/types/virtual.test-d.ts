@@ -233,8 +233,7 @@ test("Context multi chain", () => {
   //   ^?
 
   type expectedChain =
-    | { name: "mainnet"; id: 1 }
-    | { name: "optimism"; id: 10 };
+    { name: "mainnet"; id: 1 } | { name: "optimism"; id: 10 };
 
   expectTypeOf<expectedChain>().toExtend<a>();
   expectTypeOf<a>().toExtend<expectedChain>();

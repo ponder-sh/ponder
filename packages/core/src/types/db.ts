@@ -13,8 +13,7 @@ import type { Schema } from "../internal/types.js";
 import type { PonderTypeError, Prettify } from "./utils.js";
 
 export type Drizzle<TSchema extends Schema = { [name: string]: never }> =
-  | NodePgDatabase<TSchema>
-  | PgliteDatabase<TSchema>;
+  NodePgDatabase<TSchema> | PgliteDatabase<TSchema>;
 
 export type ReadonlyDrizzle<
   TSchema extends Schema = { [name: string]: never },
@@ -138,9 +137,8 @@ type InferPrimaryKey<
 export type Key<
   table extends Table,
   ///
-  compositePrimaryKey extends
-    keyof table["_"]["columns"] = InferCompositePrimaryKey<table> &
-    keyof table["_"]["columns"],
+  compositePrimaryKey extends keyof table["_"]["columns"] =
+    InferCompositePrimaryKey<table> & keyof table["_"]["columns"],
   primaryKey extends keyof table["_"]["columns"] = [
     compositePrimaryKey,
   ] extends [never]

@@ -3855,12 +3855,8 @@ test("cursor pagination after and before a deleted cursor row", async () => {
     `{ pets(limit: 2, before: "${endCursor}") { items { id } pageInfo { hasNextPage hasPreviousPage } } }`,
   );
 
-  expect([
-    afterMore,
-    afterExact,
-    afterOne,
-    beforeDeleted,
-  ]).toMatchInlineSnapshot(`
+  expect([afterMore, afterExact, afterOne, beforeDeleted])
+    .toMatchInlineSnapshot(`
     [
       {
         "data": {

@@ -8,9 +8,8 @@ const topic1 =
   "0x1111111111111111111111111111111111111111111111111111111111111111" as const;
 
 test("sanitizeLogTopics removes trailing null values", () => {
-  expect(
-    sanitizeLogTopics([topic0, topic1, null, null]),
-  ).toMatchInlineSnapshot(`
+  expect(sanitizeLogTopics([topic0, topic1, null, null]))
+    .toMatchInlineSnapshot(`
     [
       "0x0000000000000000000000000000000000000000000000000000000000000000",
       "0x1111111111111111111111111111111111111111111111111111111111111111",
@@ -19,9 +18,8 @@ test("sanitizeLogTopics removes trailing null values", () => {
 });
 
 test("sanitizeLogTopics preserves null wildcards before a topic", () => {
-  expect(
-    sanitizeLogTopics([topic0, null, topic1, null]),
-  ).toMatchInlineSnapshot(`
+  expect(sanitizeLogTopics([topic0, null, topic1, null]))
+    .toMatchInlineSnapshot(`
     [
       "0x0000000000000000000000000000000000000000000000000000000000000000",
       null,

@@ -79,10 +79,7 @@ export class RpcTimeoutError extends Data.TaggedError("RpcTimeoutError")<{
 }
 
 export type RpcTransportError =
-  | RpcNetworkError
-  | RpcHttpError
-  | RpcResponseError
-  | RpcTimeoutError;
+  RpcNetworkError | RpcHttpError | RpcResponseError | RpcTimeoutError;
 
 /**
  * Transport for a custom viem transport from `ponder.config.ts`.

@@ -336,9 +336,8 @@ test("mergeLogFiltersToBlockRequest returns one log filter", () => {
     topic2: REQUEST_TOPIC_B,
   } satisfies LogFilter;
 
-  expect(
-    mergeLogFiltersToBlockRequest({ logFilters: [filter], factories: [] }),
-  ).toMatchInlineSnapshot(`
+  expect(mergeLogFiltersToBlockRequest({ logFilters: [filter], factories: [] }))
+    .toMatchInlineSnapshot(`
     {
       "address": [
         "0x000000000000000000000000000000000000000a",
@@ -551,9 +550,8 @@ test("mergeLogFiltersToBlockRequest matches all addresses above ADDRESS_CHUNK_SI
     topic0: REQUEST_TOPIC_A,
   } satisfies LogFilter;
 
-  expect(
-    mergeLogFiltersToBlockRequest({ logFilters: [filter], factories: [] }),
-  ).toMatchInlineSnapshot(`
+  expect(mergeLogFiltersToBlockRequest({ logFilters: [filter], factories: [] }))
+    .toMatchInlineSnapshot(`
     {
       "address": undefined,
       "topics": [
@@ -584,9 +582,8 @@ test("mergeLogFiltersToBlockRequest matches all topics above ADDRESS_CHUNK_SIZE"
     topic1: topics,
   } satisfies LogFilter;
 
-  expect(
-    mergeLogFiltersToBlockRequest({ logFilters: [filter], factories: [] }),
-  ).toMatchInlineSnapshot(`
+  expect(mergeLogFiltersToBlockRequest({ logFilters: [filter], factories: [] }))
+    .toMatchInlineSnapshot(`
     {
       "address": [
         "0x000000000000000000000000000000000000000a",

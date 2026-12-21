@@ -13,9 +13,7 @@ import {
   Scheduler,
   Scope,
 } from "effect";
-import packageJson from "../../packages/core/package.json" with {
-  type: "json",
-};
+import packageJson from "../../packages/core/package.json" with { type: "json" };
 import {
   buildApp,
   runApp,

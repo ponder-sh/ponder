@@ -253,6 +253,17 @@ export const createHandler = ({
             );
             break;
           }
+          case "raw-sql-unique-constraint": {
+            for (const count of [1, 2]) {
+              await context.db.sql.insert(simEntity).values({
+                key: "fault:raw-duplicate",
+                chainId,
+                count,
+                lastEventId: event.id,
+              });
+            }
+            break;
+          }
           case "bigint-serialization": {
             await context.db.insert(simClient).values({
               id: "fault:bigint-json",
@@ -334,7 +345,7 @@ const readEventFields = (event: Event, rng: Rng, rate: number) => {
   const read = (group: keyof typeof FIELDS, object: unknown) => {
     if (object === undefined || object === null) return;
     for (const field of FIELDS[group]) {
-      if (rng.bool(rate)) (object as Record<string, unknown>)[field];
+      if (rng.bool(rate)) void (object as Record<string, unknown>)[field];
     }
   };
 

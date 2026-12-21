@@ -233,10 +233,7 @@ export type AccountPlan = {
     [chainName: string]: RangePlan & { includeTransactionReceipts: boolean };
   };
   events: (
-    | "transaction:from"
-    | "transaction:to"
-    | "transfer:from"
-    | "transfer:to"
+    "transaction:from" | "transaction:to" | "transfer:from" | "transfer:to"
   )[];
 };
 

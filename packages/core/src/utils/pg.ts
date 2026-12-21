@@ -78,9 +78,11 @@ export function createPool(config: PoolConfig, logUnsafe: LogUnsafe) {
         });
       } else {
         return super.connect().then(() =>
-          this.query(`
+          this.query(
+            `
             SET synchronous_commit = off;
-            SET idle_in_transaction_session_timeout = 3600000;`).then(() => {}),
+            SET idle_in_transaction_session_timeout = 3600000;`,
+          ).then(() => {}),
         );
       }
     }

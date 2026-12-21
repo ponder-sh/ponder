@@ -811,34 +811,46 @@ export const createSyncStore = (
           type BlockSelect = {
             [P in RequiredInternalBlockColumns]: (typeof PONDER_SYNC.blocks)[P];
           } & {
-            [P in Exclude<
-              keyof typeof PONDER_SYNC.blocks.$inferSelect,
-              RequiredInternalBlockColumns
-            >]?: (typeof PONDER_SYNC.blocks)[P];
+            [
+              P in Exclude<
+                keyof typeof PONDER_SYNC.blocks.$inferSelect,
+                RequiredInternalBlockColumns
+              >
+            ]?: (typeof PONDER_SYNC.blocks)[P];
           };
           type TransactionSelect = {
-            [P in RequiredInternalTransactionColumns]: (typeof PONDER_SYNC.transactions)[P];
+            [
+              P in RequiredInternalTransactionColumns
+            ]: (typeof PONDER_SYNC.transactions)[P];
           } & {
-            [P in Exclude<
-              keyof typeof PONDER_SYNC.transactions.$inferSelect,
-              RequiredInternalTransactionColumns
-            >]?: (typeof PONDER_SYNC.transactions)[P];
+            [
+              P in Exclude<
+                keyof typeof PONDER_SYNC.transactions.$inferSelect,
+                RequiredInternalTransactionColumns
+              >
+            ]?: (typeof PONDER_SYNC.transactions)[P];
           };
           type TransactionReceiptSelect = {
-            [P in RequiredInternalTransactionReceiptColumns]: (typeof PONDER_SYNC.transactionReceipts)[P];
+            [
+              P in RequiredInternalTransactionReceiptColumns
+            ]: (typeof PONDER_SYNC.transactionReceipts)[P];
           } & {
-            [P in Exclude<
-              keyof typeof PONDER_SYNC.transactionReceipts.$inferSelect,
-              RequiredInternalTransactionReceiptColumns
-            >]?: (typeof PONDER_SYNC.transactionReceipts)[P];
+            [
+              P in Exclude<
+                keyof typeof PONDER_SYNC.transactionReceipts.$inferSelect,
+                RequiredInternalTransactionReceiptColumns
+              >
+            ]?: (typeof PONDER_SYNC.transactionReceipts)[P];
           };
           type TraceSelect = {
             [P in RequiredInternalTraceColumns]: (typeof PONDER_SYNC.traces)[P];
           } & {
-            [P in Exclude<
-              keyof typeof PONDER_SYNC.traces.$inferSelect,
-              RequiredInternalTraceColumns
-            >]?: (typeof PONDER_SYNC.traces)[P];
+            [
+              P in Exclude<
+                keyof typeof PONDER_SYNC.traces.$inferSelect,
+                RequiredInternalTraceColumns
+              >
+            ]?: (typeof PONDER_SYNC.traces)[P];
           };
           // Note: `LogSelect` doesn't exist because all log columns are required.
 
@@ -1009,8 +1021,6 @@ export const createSyncStore = (
             )
             .limit(limit);
 
-          let endClock = yield* startClockEffect;
-
           const [
             blocksRows,
             transactionsRows,
@@ -1076,8 +1086,6 @@ export const createSyncStore = (
               : Number(tracesRows[tracesRows.length - 1]!.blockNumber),
           );
 
-          endClock = yield* startClockEffect;
-
           let cursor: number;
           if (
             Math.max(
@@ -1118,7 +1126,7 @@ export const createSyncStore = (
             }
           }
 
-          endClock = yield* startClockEffect;
+          const endClock = yield* startClockEffect;
 
           for (let i = 0; i < blocksRows.length; i++) {
             if (Number(blocksRows[i]!.number) > cursor) {

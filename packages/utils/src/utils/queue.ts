@@ -93,11 +93,9 @@ export const createQueue = <returnType, taskType = void>({
   let timer: NodeJS.Timeout | undefined;
 
   let emptyPromiseWithResolvers:
-    | (PromiseWithResolvers<void> & { completed: boolean })
-    | undefined;
+    (PromiseWithResolvers<void> & { completed: boolean }) | undefined;
   let idlePromiseWithResolvers:
-    | (PromiseWithResolvers<void> & { completed: boolean })
-    | undefined;
+    (PromiseWithResolvers<void> & { completed: boolean }) | undefined;
 
   const next = () => {
     if (!isStarted) return;

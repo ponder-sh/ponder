@@ -30,9 +30,9 @@ export function usePonderQuery<
 
   const client = usePonderClient();
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: client identity is not expected to change.
   const queryOptions = useMemo(
     () => getPonderQueryOptions(client, params.queryFn),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- client identity is not expected to change.
     [params.queryFn],
   );
 
