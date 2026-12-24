@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { pgTable } from "drizzle-orm/pg-core";
-import { checksumAddress, toBytes, zeroAddress } from "viem";
+import { checksumAddress, toBytes, toHex, zeroAddress } from "viem";
 import { beforeEach, expect, test } from "vitest";
 import { ALICE, BOB } from "@/_test/constants.js";
 import {
@@ -802,52 +802,80 @@ test("update same primary key with normalized values", async () => {
     indexingCache.qb = tx;
     indexingStore.qb = tx;
 
-    const db = indexingStore.db as any;
+    // hex
 
-    for (const { table, id, stored, other } of [
-      {
-        table: schema.hex,
-        id: () => checksumAddress(ALICE),
-        stored: ALICE.toLowerCase(),
-        other: BOB,
-      },
-      {
-        table: schema.bytes,
-        id: () => toBytes(ALICE),
-        stored: toBytes(ALICE),
-        other: toBytes(BOB),
-      },
-      {
-        table: schema.timestamp,
-        id: () => new Date(1),
-        stored: new Date(1),
-        other: new Date(2),
-      },
-    ]) {
-      await db.insert(table).values({ id: id(), balance: 10n });
+    const hexRow = { id: checksumAddress(ALICE), balance: 10n };
+    await indexingStore.db.insert(schema.hex).values(hexRow);
 
-      let row = await db
-        .update(table, { id: id() })
-        .set({ id: id(), balance: 20n });
-      expect(row).toMatchObject({ id: stored, balance: 20n });
+    expect(
+      await indexingStore.db.update(schema.hex, hexRow).set(hexRow),
+    ).toStrictEqual({ id: toHex(toBytes(ALICE)), balance: 10n });
+    expect(
+      await indexingStore.db
+        .update(schema.hex, hexRow)
+        .set((row) => ({ ...row, id: hexRow.id, balance: 20n })),
+    ).toStrictEqual({ id: toHex(toBytes(ALICE)), balance: 20n });
+    expect(
+      await indexingStore.db
+        .insert(schema.hex)
+        .values(hexRow)
+        .onConflictDoUpdate(hexRow),
+    ).toStrictEqual({ id: toHex(toBytes(ALICE)), balance: 10n });
+    await expect(
+      indexingStore.db.update(schema.hex, hexRow).set(() => ({ id: BOB })),
+    ).rejects.toThrow(NonRetryableUserError);
 
-      row = await db
-        .update(table, { id: id() })
-        .set((row: any) => ({ ...row, balance: 30n }));
-      expect(row).toMatchObject({ id: stored, balance: 30n });
+    // bytes
 
-      row = await db
-        .insert(table)
-        .values({ id: id(), balance: 40n })
-        .onConflictDoUpdate({ id: id(), balance: 40n });
-      expect(row).toMatchObject({ id: stored, balance: 40n });
+    const bytesRow = { id: toBytes(ALICE), balance: 10n };
+    await indexingStore.db.insert(schema.bytes).values(bytesRow);
 
-      const error = await db
-        .update(table, { id: id() })
-        .set({ id: other })
-        .catch((error: any) => error);
-      expect(error).toBeInstanceOf(NonRetryableUserError);
-    }
+    expect(
+      await indexingStore.db.update(schema.bytes, bytesRow).set(bytesRow),
+    ).toStrictEqual({ id: toBytes(ALICE), balance: 10n });
+    expect(
+      await indexingStore.db
+        .update(schema.bytes, bytesRow)
+        .set((row) => ({ ...row, id: bytesRow.id, balance: 20n })),
+    ).toStrictEqual({ id: toBytes(ALICE), balance: 20n });
+    expect(
+      await indexingStore.db
+        .insert(schema.bytes)
+        .values(bytesRow)
+        .onConflictDoUpdate(bytesRow),
+    ).toStrictEqual({ id: toBytes(ALICE), balance: 10n });
+    await expect(
+      indexingStore.db
+        .update(schema.bytes, bytesRow)
+        .set(() => ({ id: toBytes(BOB) })),
+    ).rejects.toThrow(NonRetryableUserError);
+
+    // timestamp
+
+    const timestampRow = { id: new Date(1), balance: 10n };
+    await indexingStore.db.insert(schema.timestamp).values(timestampRow);
+
+    expect(
+      await indexingStore.db
+        .update(schema.timestamp, timestampRow)
+        .set(timestampRow),
+    ).toStrictEqual({ id: new Date(1), balance: 10n });
+    expect(
+      await indexingStore.db
+        .update(schema.timestamp, timestampRow)
+        .set((row) => ({ ...row, id: timestampRow.id, balance: 20n })),
+    ).toStrictEqual({ id: new Date(1), balance: 20n });
+    expect(
+      await indexingStore.db
+        .insert(schema.timestamp)
+        .values(timestampRow)
+        .onConflictDoUpdate(timestampRow),
+    ).toStrictEqual({ id: new Date(1), balance: 10n });
+    await expect(
+      indexingStore.db
+        .update(schema.timestamp, timestampRow)
+        .set(() => ({ id: new Date(2) })),
+    ).rejects.toThrow(NonRetryableUserError);
   });
 });
 
