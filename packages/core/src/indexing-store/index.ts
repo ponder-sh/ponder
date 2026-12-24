@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   type Column,
   getTableColumns,
@@ -36,7 +37,11 @@ import { prettyPrint } from "@/utils/print.js";
 import { getSQLQueryRelations, isReadonlySQLQuery } from "@/utils/sql-parse.js";
 import { startClock } from "@/utils/timer.js";
 import type { IndexingCache, Row } from "./cache.js";
-import { getPrimaryKeyCache, normalizeUpdateSet } from "./utils.js";
+import {
+  getPrimaryKeyCache,
+  normalizeColumn,
+  normalizeUpdateSet,
+} from "./utils.js";
 
 export type IndexingStore = {
   db: Db<Schema>;
@@ -53,10 +58,16 @@ export const validateUpdateSet = (
   const primaryKeys = cache.get(table)!;
 
   for (let i = 0; i < primaryKeys.length; i++) {
-    const [js] = primaryKeys[i]!;
+    const [js, column] = primaryKeys[i]!;
     if (js in set) {
+      const value = (set as Row)[js];
       // Note: Noop on the primary keys if they are identical, otherwise throw an error.
-      if ((set as Row)[js] !== prev[js]) {
+      // `prev` is normalized, so `value` must be normalized before it is compared.
+      if (
+        value !== prev[js] &&
+        isDeepStrictEqual(normalizeColumn(column, value, true), prev[js]) ===
+          false
+      ) {
         throw new NonRetryableUserError(
           `Primary key column '${js}' cannot be updated`,
         );

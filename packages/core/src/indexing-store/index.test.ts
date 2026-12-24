@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { pgTable } from "drizzle-orm/pg-core";
-import { toBytes, zeroAddress } from "viem";
+import { checksumAddress, toBytes, zeroAddress } from "viem";
 import { beforeEach, expect, test } from "vitest";
-import { ALICE } from "@/_test/constants.js";
+import { ALICE, BOB } from "@/_test/constants.js";
 import {
   context,
   setupCleanup,
@@ -763,6 +763,91 @@ test("update throw error when primary key is updated", async () => {
 
     expect(row.address).toBe(zeroAddress);
     expect(row.balance).toBe(30n);
+  });
+});
+
+test("update same primary key with normalized values", async () => {
+  const { database } = await setupDatabaseServices();
+
+  const schema = {
+    hex: onchainTable("hex", (p) => ({
+      id: p.hex().primaryKey(),
+      balance: p.bigint().notNull(),
+    })),
+    bytes: onchainTable("bytes", (p) => ({
+      id: p.bytes().primaryKey(),
+      balance: p.bigint().notNull(),
+    })),
+    timestamp: onchainTable("timestamp", (p) => ({
+      id: p.timestamp().primaryKey(),
+      balance: p.bigint().notNull(),
+    })),
+  };
+
+  const indexingCache = createIndexingCache({
+    common: context.common,
+    schemaBuild: { schema },
+    crashRecoveryCheckpoint: undefined,
+    eventCount: {},
+  });
+
+  const indexingStore = createIndexingStore({
+    common: context.common,
+    schemaBuild: { schema },
+    indexingCache,
+    indexingErrorHandler,
+  });
+
+  await database.userQB.transaction(async (tx) => {
+    indexingCache.qb = tx;
+    indexingStore.qb = tx;
+
+    const db = indexingStore.db as any;
+
+    for (const { table, id, stored, other } of [
+      {
+        table: schema.hex,
+        id: () => checksumAddress(ALICE),
+        stored: ALICE.toLowerCase(),
+        other: BOB,
+      },
+      {
+        table: schema.bytes,
+        id: () => toBytes(ALICE),
+        stored: toBytes(ALICE),
+        other: toBytes(BOB),
+      },
+      {
+        table: schema.timestamp,
+        id: () => new Date(1),
+        stored: new Date(1),
+        other: new Date(2),
+      },
+    ]) {
+      await db.insert(table).values({ id: id(), balance: 10n });
+
+      let row = await db
+        .update(table, { id: id() })
+        .set({ id: id(), balance: 20n });
+      expect(row).toMatchObject({ id: stored, balance: 20n });
+
+      row = await db
+        .update(table, { id: id() })
+        .set((row: any) => ({ ...row, balance: 30n }));
+      expect(row).toMatchObject({ id: stored, balance: 30n });
+
+      row = await db
+        .insert(table)
+        .values({ id: id(), balance: 40n })
+        .onConflictDoUpdate({ id: id(), balance: 40n });
+      expect(row).toMatchObject({ id: stored, balance: 40n });
+
+      const error = await db
+        .update(table, { id: id() })
+        .set({ id: other })
+        .catch((error: any) => error);
+      expect(error).toBeInstanceOf(NonRetryableUserError);
+    }
   });
 });
 
