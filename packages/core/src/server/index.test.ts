@@ -54,6 +54,30 @@ test("listens on ipv6", async () => {
   expect(response.status).toBe(200);
 });
 
+test("records the matched route in http metrics", async () => {
+  const { database } = await setupDatabaseServices();
+
+  await createServer({
+    common: context.common,
+    apiBuild: {
+      app: new Hono().get("/hello/:name", (c) => c.text("hi")),
+      port: context.common.options.port,
+    },
+    database,
+  });
+
+  const response = await fetch(
+    `http://localhost:${context.common.options.port}/hello/ponder`,
+  );
+  expect(response.status).toBe(200);
+
+  const metric =
+    await context.common.metrics.ponder_http_server_request_duration_ms.get();
+  expect(metric.values.map((value) => value.labels.path)).toContain(
+    "/hello/:name",
+  );
+});
+
 test("not ready", async () => {
   const { database } = await setupDatabaseServices();
 
