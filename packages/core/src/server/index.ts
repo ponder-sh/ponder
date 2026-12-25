@@ -1,8 +1,10 @@
 import http from "node:http";
 import { serve } from "@hono/node-server";
+import type { Context } from "hono";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
+import type { RouterRoute } from "hono/types";
 import {
   type Database,
   getPonderCheckpointTable,
@@ -27,8 +29,17 @@ export async function createServer({
   database: Database;
   apiBuild: ApiBuild;
 }): Promise<Server> {
+  // Hono 5 removed `c.req.matchedRoutes`, the routes are only exposed by `hono/route` (Hono 4.8+).
+  // The specifier is a variable so TypeScript does not resolve it against older Hono versions.
+  const honoRoute = "hono/route";
+  const matchedRoutes: ((c: Context) => RouterRoute[]) | undefined =
+    await import(honoRoute).then(
+      (module) => module.matchedRoutes,
+      () => undefined,
+    );
+
   const metricsMiddleware = createMiddleware(async (c, next) => {
-    const matchedPathLabels = c.req.matchedRoutes
+    const matchedPathLabels = (c.req.matchedRoutes ?? matchedRoutes?.(c) ?? [])
       // Filter out global middlewares
       .filter((r) => r.path !== "/*")
       .map((r) => ({ method: c.req.method, path: r.path }));
