@@ -2,6 +2,7 @@ import {
   getAbiItem,
   type Hex,
   hexToNumber,
+  RpcRequestError,
   toEventSelector,
   zeroAddress,
   zeroHash,
@@ -37,7 +38,12 @@ import {
   getErc20IndexingBuild,
   getPairWithFactoryIndexingBuild,
 } from "@/_test/utils.js";
-import type { EventCallback, LogFactory, LogFilter } from "@/internal/types.js";
+import type {
+  EventCallback,
+  LogFactory,
+  LogFilter,
+  SyncLog,
+} from "@/internal/types.js";
 import { createRpc } from "@/rpc/index.js";
 import {
   getCachedIntervals,
@@ -196,6 +202,82 @@ test("sync() with log filter", async () => {
   );
 
   expect(dbIntervals).toHaveLength(1);
+});
+
+test("sync() halves the eth_getLogs range down to one block", async () => {
+  const { syncStore } = await setupDatabaseServices();
+
+  const chain = getChain();
+  const rpc = createRpc({
+    chain,
+    common: context.common,
+  });
+
+  // Note: Blocks 2, 3, and 4 have one log each.
+  const { address } = await deployErc20({ sender: ALICE });
+  for (let i = 0; i < 3; i++) {
+    await mintErc20({
+      erc20: address,
+      to: ALICE,
+      amount: parseEther("1"),
+      sender: ALICE,
+    });
+  }
+
+  const { eventCallbacks } = getErc20IndexingBuild({
+    address,
+  });
+
+  const requestSpy = vi.spyOn(rpc, "request");
+  // Note: The provider rejects responses with more than one log.
+  const request = async (request: any) => {
+    const result = await rpc.request(request);
+    if ((result as SyncLog[]).length > 1) {
+      throw new RpcRequestError({
+        body: request,
+        error: { code: -32602, message: "query exceeds max results 1" },
+        url: chain.rpc,
+      });
+    }
+    return result;
+  };
+
+  const historicalSync = createHistoricalSync({
+    common: context.common,
+    chain,
+    rpc: {
+      ...rpc,
+      // @ts-expect-error
+      request,
+    },
+    childAddresses: setupChildAddresses(eventCallbacks),
+  });
+
+  const requiredIntervals = getRequiredIntervalsWithFilters({
+    interval: [1, 4],
+    filters: eventCallbacks.map(({ filter }) => filter),
+    cachedIntervals: setupCachedIntervals(eventCallbacks),
+  });
+  const logs = await historicalSync.syncBlockRangeData({
+    interval: [1, 4],
+    requiredIntervals: requiredIntervals.intervals,
+    requiredFactoryIntervals: requiredIntervals.factoryIntervals,
+    syncStore,
+  });
+
+  expect(
+    requestSpy.mock.calls.map(([request]) => {
+      const { fromBlock, toBlock } = (request.params as any)[0];
+      return [hexToNumber(fromBlock), hexToNumber(toBlock)];
+    }),
+  ).toStrictEqual([
+    [1, 4],
+    [1, 2],
+    [3, 4],
+    [3, 3],
+    [4, 4],
+  ]);
+  expect(logs).toHaveLength(3);
 });
 
 test("sync() with log filter and transaction receipts", async () => {
