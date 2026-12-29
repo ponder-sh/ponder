@@ -32,7 +32,7 @@ import {
   publicClient,
 } from "@/_test/utils.js";
 import { createRpc } from "@/rpc/index.js";
-import { createCachedViemClient } from "./client.js";
+import { createCachedViemClient, encodeRequest } from "./client.js";
 import { getEventCount } from "./index.js";
 
 beforeEach(setupCommon);
@@ -670,6 +670,251 @@ test("prefetch() without rpc request cache", async () => {
   expect(requestSpy).toHaveBeenCalledTimes(0);
   expect(insertSpy).toHaveBeenCalledTimes(0);
   expect(getSpy).toHaveBeenCalledTimes(0);
+});
+
+test("prefetch() with empty response", async () => {
+  const chain = getChain();
+  const rpc = createRpc({
+    chain,
+    common: context.common,
+  });
+
+  const { syncStore } = await setupDatabaseServices();
+
+  const { address: multicall } = await deployMulticall({ sender: ALICE });
+  const { address } = await deployErc20({ sender: ALICE });
+  const blockData = await mintErc20({
+    erc20: address,
+    to: ALICE,
+    amount: parseEther("1"),
+    sender: ALICE,
+  });
+
+  const { eventCallbacks, indexingFunctions } = getErc20IndexingBuild({
+    address,
+  });
+
+  const event = getSimulatedEvent({
+    eventCallback: eventCallbacks[0],
+    blockData,
+  });
+
+  const eventCount = getEventCount(indexingFunctions);
+
+  eventCount[
+    "Erc20:Transfer(address indexed from, address indexed to, uint256 amount)"
+  ] = 1;
+
+  const cachedViemClient = createCachedViemClient({
+    common: context.common,
+    indexingBuild: { chains: [chain], rpcs: [rpc] },
+    syncStore,
+    eventCount,
+  });
+  cachedViemClient.event = event;
+
+  await cachedViemClient.getClient(chain).readContract({
+    abi: erc20ABI,
+    functionName: "totalSupply",
+    address,
+  });
+
+  await simulateBlock();
+  event.event.block.number += 1n;
+
+  const insertSpy = vi.spyOn(syncStore, "insertRpcRequestResults");
+  const requestSpy = vi.spyOn(rpc, "request");
+
+  requestSpy.mockReturnValueOnce(Promise.resolve("0x"));
+
+  await cachedViemClient.prefetch({
+    events: [event],
+  });
+
+  expect(requestSpy).toHaveBeenCalledTimes(1);
+
+  const totalSupply = await cachedViemClient.getClient(chain).readContract({
+    abi: erc20ABI,
+    functionName: "totalSupply",
+    address,
+    retryEmptyResponse: false,
+  });
+
+  expect(totalSupply).toBe(parseEther("1"));
+
+  const multicallResult = await cachedViemClient.getClient(chain).multicall({
+    contracts: [{ abi: erc20ABI, functionName: "totalSupply", address }],
+    multicallAddress: multicall,
+    allowFailure: false,
+    retryEmptyResponse: false,
+  });
+
+  expect(multicallResult).toStrictEqual([parseEther("1")]);
+
+  const insertedResults = insertSpy.mock.calls.flatMap(([{ requests }]) =>
+    requests.map(({ result }) => result),
+  );
+
+  expect(insertedResults).toContain(
+    JSON.stringify(toHex(parseEther("1"), { size: 32 })),
+  );
+  expect(insertedResults).not.toContain(JSON.stringify("0x"));
+});
+
+test("prefetch() with empty cached response", async () => {
+  const chain = getChain();
+  const rpc = createRpc({
+    chain,
+    common: context.common,
+  });
+
+  const { syncStore } = await setupDatabaseServices();
+
+  const { address } = await deployErc20({ sender: ALICE });
+  const blockData = await mintErc20({
+    erc20: address,
+    to: ALICE,
+    amount: parseEther("1"),
+    sender: ALICE,
+  });
+
+  const { eventCallbacks, indexingFunctions } = getErc20IndexingBuild({
+    address,
+  });
+
+  const event = getSimulatedEvent({
+    eventCallback: eventCallbacks[0],
+    blockData,
+  });
+
+  const eventCount = getEventCount(indexingFunctions);
+
+  eventCount[
+    "Erc20:Transfer(address indexed from, address indexed to, uint256 amount)"
+  ] = 1;
+
+  const cachedViemClient = createCachedViemClient({
+    common: context.common,
+    indexingBuild: { chains: [chain], rpcs: [rpc] },
+    syncStore,
+    eventCount,
+  });
+  cachedViemClient.event = event;
+
+  await cachedViemClient.getClient(chain).readContract({
+    abi: erc20ABI,
+    functionName: "totalSupply",
+    address,
+  });
+
+  await simulateBlock();
+  event.event.block.number += 1n;
+
+  await syncStore.insertRpcRequestResults({
+    requests: [
+      {
+        request: encodeRequest({
+          abi: erc20ABI,
+          functionName: "totalSupply",
+          address,
+          blockNumber: event.event.block.number,
+          chainId: chain.id,
+        }),
+        blockNumber: Number(event.event.block.number),
+        result: JSON.stringify("0x"),
+      },
+    ],
+    chainId: chain.id,
+  });
+
+  const requestSpy = vi.spyOn(rpc, "request");
+
+  await cachedViemClient.prefetch({
+    events: [event],
+  });
+
+  expect(requestSpy).toHaveBeenCalledTimes(1);
+
+  const totalSupply = await cachedViemClient.getClient(chain).readContract({
+    abi: erc20ABI,
+    functionName: "totalSupply",
+    address,
+    retryEmptyResponse: false,
+  });
+
+  expect(totalSupply).toBe(parseEther("1"));
+  expect(requestSpy).toHaveBeenCalledTimes(1);
+});
+
+test("request() with empty cached response", async () => {
+  const chain = getChain();
+  const rpc = createRpc({
+    chain,
+    common: context.common,
+  });
+
+  const { syncStore } = await setupDatabaseServices();
+
+  const { address: multicall } = await deployMulticall({ sender: ALICE });
+  const { address } = await deployErc20({ sender: ALICE });
+  const blockData = await mintErc20({
+    erc20: address,
+    to: ALICE,
+    amount: parseEther("1"),
+    sender: ALICE,
+  });
+
+  const { eventCallbacks, indexingFunctions } = getErc20IndexingBuild({
+    address,
+  });
+
+  const event = getSimulatedEvent({
+    eventCallback: eventCallbacks[0],
+    blockData,
+  });
+
+  const cachedViemClient = createCachedViemClient({
+    common: context.common,
+    indexingBuild: { chains: [chain], rpcs: [rpc] },
+    syncStore,
+    eventCount: getEventCount(indexingFunctions),
+  });
+  cachedViemClient.event = event;
+
+  await syncStore.insertRpcRequestResults({
+    requests: [
+      {
+        request: encodeRequest({
+          abi: erc20ABI,
+          functionName: "totalSupply",
+          address,
+          blockNumber: event.event.block.number,
+          chainId: chain.id,
+        }),
+        blockNumber: Number(event.event.block.number),
+        result: JSON.stringify("0x"),
+      },
+    ],
+    chainId: chain.id,
+  });
+
+  const totalSupply = await cachedViemClient.getClient(chain).readContract({
+    abi: erc20ABI,
+    functionName: "totalSupply",
+    address,
+    retryEmptyResponse: false,
+  });
+
+  expect(totalSupply).toBe(parseEther("1"));
+
+  const multicallResult = await cachedViemClient.getClient(chain).multicall({
+    contracts: [{ abi: erc20ABI, functionName: "totalSupply", address }],
+    multicallAddress: multicall,
+    allowFailure: false,
+    retryEmptyResponse: false,
+  });
+
+  expect(multicallResult).toStrictEqual([parseEther("1")]);
 });
 
 test("request() revert", async () => {
