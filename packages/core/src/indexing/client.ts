@@ -85,6 +85,13 @@ const MAX_CONSTANT_PATTERN_COUNT = 10;
  * `null` is returned by `eth_getBlockByNumber` and `eth_getBlockByHash` and causes the `BlockNotFoundError`.
  */
 const UNCACHED_RESPONSES = ["0x", null] as any[];
+/**
+ * {@link UNCACHED_RESPONSES} in the serialized form of the in-memory and database
+ * caches. A cache entry with one of these values counts as a miss.
+ */
+const UNCACHED_RESULTS: unknown[] = UNCACHED_RESPONSES.map((response) =>
+  JSON.stringify(response),
+);
 
 /** RPC methods that reference a block number. */
 const blockDependentMethods = new Set([
@@ -759,7 +766,10 @@ export const createCachedViemClient = ({
             const request = dbRequests[i]!;
             const cachedResult = cachedResults[i];
 
-            if (cachedResult !== undefined) {
+            if (
+              cachedResult !== undefined &&
+              UNCACHED_RESULTS.includes(cachedResult) === false
+            ) {
               cache
                 .get(chainId)!
                 .set(getCacheKey(request.request), cachedResult);
@@ -883,21 +893,23 @@ export const cachedTransport =
               const cachedResult = cache.get(chain.id)!.get(cacheKey)!;
 
               if (cachedResult instanceof Promise) {
+                const result = await cachedResult;
+
+                // Note: we don't attempt to cache or prefetch errors or empty responses, instead relying on the eventual RPC request.
+
+                if (
+                  result instanceof Error ||
+                  UNCACHED_RESULTS.includes(result)
+                ) {
+                  continue;
+                }
+
                 common.metrics.ponder_indexing_rpc_requests_total.inc({
                   chain: chain.name,
                   method,
                   type: "prefetch_rpc",
                 });
-                const result = await cachedResult;
-
-                // Note: we don't attempt to cache or prefetch errors, instead relying on the eventual RPC request.
-
-                if (result instanceof Error) continue;
-
-                if (UNCACHED_RESPONSES.includes(result) === false) {
-                  requestsToInsert.add(request);
-                }
-
+                requestsToInsert.add(request);
                 results.set(request, {
                   success: true,
                   returnData: decodeResponse(result),
@@ -931,7 +943,10 @@ export const cachedTransport =
             const request = dbRequests[i]!;
             const result = dbResults[i];
 
-            if (result !== undefined) {
+            if (
+              result !== undefined &&
+              UNCACHED_RESULTS.includes(result) === false
+            ) {
               common.metrics.ponder_indexing_rpc_requests_total.inc({
                 chain: chain.name,
                 method,
@@ -1067,24 +1082,24 @@ export const cachedTransport =
 
           const cacheKey = getCacheKey(body);
 
-          if (cache.get(chain.id)!.has(cacheKey)) {
-            const cachedResult = cache.get(chain.id)!.get(cacheKey)!;
+          const prefetchedResult = cache.get(chain.id)!.get(cacheKey);
 
-            // `cachedResult` is a Promise if the request had to be fetched from the RPC.
-            if (cachedResult instanceof Promise) {
+          if (
+            prefetchedResult !== undefined &&
+            UNCACHED_RESULTS.includes(await prefetchedResult) === false
+          ) {
+            // `prefetchedResult` is a Promise if the request had to be fetched from the RPC.
+            if (prefetchedResult instanceof Promise) {
               common.metrics.ponder_indexing_rpc_requests_total.inc({
                 chain: chain.name,
                 method,
                 type: "prefetch_rpc",
               });
-              const result = await cachedResult;
+              const result = await prefetchedResult;
 
               if (result instanceof Error) throw result;
 
-              if (
-                chain.cacheRpcRequests &&
-                UNCACHED_RESPONSES.includes(result) === false
-              ) {
+              if (chain.cacheRpcRequests) {
                 // Note: insertRpcRequestResults errors can be ignored and not awaited, since
                 // the response is already fetched.
                 syncStore
@@ -1113,7 +1128,7 @@ export const cachedTransport =
               });
             }
 
-            return decodeResponse(cachedResult);
+            return decodeResponse(prefetchedResult);
           }
 
           const [cachedResult] = chain.cacheRpcRequests
@@ -1123,7 +1138,10 @@ export const cachedTransport =
               )
             : [undefined];
 
-          if (cachedResult !== undefined) {
+          if (
+            cachedResult !== undefined &&
+            UNCACHED_RESULTS.includes(cachedResult) === false
+          ) {
             common.metrics.ponder_indexing_rpc_requests_total.inc({
               chain: chain.name,
               method,
