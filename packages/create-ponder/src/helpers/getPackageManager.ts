@@ -18,8 +18,9 @@ export const getPackageManager = ({
   if (userAgent) {
     if (userAgent.includes("bun")) return "bun";
     if (userAgent.includes("pnpm")) return "pnpm";
-    if (userAgent.includes("npm")) return "npm";
+    // Yarn's user agent contains "npm/?", so it must be checked before npm
     if (userAgent.includes("yarn")) return "yarn";
+    if (userAgent.includes("npm")) return "npm";
   }
 
   throw new Error(pico.red("Undetectable package manager"));
