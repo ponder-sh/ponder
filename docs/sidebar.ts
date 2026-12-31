@@ -52,6 +52,7 @@ export const sidebar = {
       text: "Production",
       items: [
         { text: "Railway", link: "/docs/production/railway" },
+        { text: "Fly.io", link: "/docs/production/fly" },
         { text: "Self-hosting", link: "/docs/production/self-hosting" },
       ],
     },
