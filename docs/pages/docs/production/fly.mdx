@@ -1,0 +1,141 @@
+# Deploy on Fly.io [Host a Ponder app on Fly.io]
+
+[Fly.io](https://fly.io) runs your Ponder app as a Docker container, with Postgres on the same private network.
+
+## Guide
+
+::::steps
+
+### Install flyctl
+
+[Install flyctl](https://docs.fly.io/flyctl/install) and log in with `fly auth login`.
+
+### Limit the connection pool
+
+This guide uses the Developer plan for Postgres, which allows 20 connections. Two versions of your app run at the same time during a deploy, so set the pool size to 8.
+
+```ts [ponder.config.ts]
+import { createConfig } from "ponder";
+
+export default createConfig({
+  database: process.env.DATABASE_URL // [!code focus]
+    ? { kind: "postgres", poolConfig: { max: 8 } } // [!code focus]
+    : undefined, // [!code focus]
+  // ...
+});
+```
+
+### Add a Dockerfile
+
+Create a `Dockerfile` in the root of your Ponder project. Each deployment gets a new machine, so the machine ID works as the [database schema](/docs/database#database-schema).
+
+:::code-group
+
+```dockerfile [pnpm]
+FROM node:22-slim
+WORKDIR /app
+COPY . .
+# Use the same major version as your project
+RUN npm install -g pnpm@10 && pnpm install --frozen-lockfile
+CMD ["sh", "-c", "exec node_modules/.bin/ponder start --schema $FLY_MACHINE_ID"]
+```
+
+```dockerfile [npm]
+FROM node:22-slim
+WORKDIR /app
+COPY . .
+RUN npm ci
+CMD ["sh", "-c", "exec node_modules/.bin/ponder start --schema $FLY_MACHINE_ID"]
+```
+
+:::
+
+Then add a `.dockerignore`:
+
+```txt [.dockerignore]
+.env*
+.git
+.ponder
+generated
+node_modules
+```
+
+### Add a fly.toml
+
+Create a `fly.toml` next to it. Change the app name and region to yours.
+
+```toml [fly.toml]
+app = "my-indexer"
+primary_region = "iad"
+
+[deploy]
+strategy = "bluegreen"
+wait_timeout = "1h"
+
+[http_service]
+internal_port = 42069
+force_https = true
+auto_stop_machines = "off"
+min_machines_running = 1
+
+[[http_service.checks]]
+path = "/ready"
+grace_period = "10s"
+interval = "15s"
+timeout = "5s"
+
+[[vm]]
+memory = "1gb"
+```
+
+The old version keeps serving requests until the new one returns `200` from `/ready`. If your backfill takes longer than an hour, increase `wait_timeout`.
+
+### Create the app and database
+
+1. Create the app. This doesn't deploy it yet.
+
+```bash
+fly launch --copy-config --no-deploy
+```
+
+2. Create a [Managed Postgres](https://docs.fly.io/postgres) database in the same region.
+
+```bash
+fly mpg create --name my-indexer-db --plan dev-256 --region iad
+```
+
+3. Attach the database. This sets `DATABASE_URL` for you.
+
+```bash
+fly mpg attach
+```
+
+4. Add your RPC URLs and other environment variables.
+
+```bash
+fly secrets set PONDER_RPC_URL_1=https://...
+```
+
+:::info
+The Developer plan costs $4 a month and has up to 5GB of storage. Apps that index a lot of data need a [larger plan](https://docs.fly.io/postgres#pricing). On larger plans, set `DATABASE_URL` to the direct connection string instead of the pooled one.
+:::
+
+### Deploy
+
+```bash
+fly deploy --ha=false
+```
+
+`--ha=false` creates one machine instead of two. Each machine runs its own indexer.
+
+::::
+
+Your app is live at `https://my-indexer.fly.dev` once the backfill is done. Run `fly logs` to follow the progress.
+
+## Clean up old deployments
+
+Ponder keeps the tables from old deployments. Run [`ponder db prune`](/docs/api-reference/ponder/cli#prune) after a deploy to drop them.
+
+```bash
+fly ssh console -C "/app/node_modules/.bin/ponder db prune --root /app"
+```
